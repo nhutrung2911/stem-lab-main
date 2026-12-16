@@ -23,7 +23,7 @@ function MainSubjectIllustration({ subjectId }) {
           <circle cx="28" cy="44" r="2.2" fill="#FB923C" />
         </g>
 
-        {/* Kính hiển vi & chiếc lá (Sinh học) */}
+        {/* Kính hiển vi (Sinh học) */}
         <g transform="translate(144, 18)">
           <path d="M12 76h44" stroke="#166534" strokeWidth="4" strokeLinecap="round" />
           <path d="M38 76a22 22 0 0 0 0-44h-5" stroke="#16A34A" strokeWidth="4" strokeLinecap="round" />
@@ -31,6 +31,28 @@ function MainSubjectIllustration({ subjectId }) {
           <path d="M15 54h28" stroke="#15803D" strokeWidth="3.5" strokeLinecap="round" />
           <rect x="21" y="50" width="16" height="3.5" rx="1.5" fill="#FACC15" />
           <circle cx="53" cy="43" r="4.5" fill="#FFFFFF" stroke="#166534" strokeWidth="2.2" />
+        </g>
+      </svg>
+    );
+  }
+
+  if (subjectId === "cong-nghe") {
+    return (
+      <svg viewBox="0 0 220 120" fill="none" className="h-32 w-56" aria-hidden="true">
+        {/* Bánh răng ăn khớp (Cơ khí) */}
+        <g transform="translate(20, 14)">
+          <circle cx="42" cy="52" r="24" fill="#CCFBF1" stroke="#0D9488" strokeWidth="4" strokeDasharray="7 5" />
+          <circle cx="42" cy="52" r="8" fill="#FFFFFF" stroke="#0D9488" strokeWidth="2.5" />
+          <circle cx="84" cy="36" r="16" fill="#FFEDD5" stroke="#EA580C" strokeWidth="3.5" strokeDasharray="6 4" />
+          <circle cx="84" cy="36" r="5.5" fill="#FFFFFF" stroke="#EA580C" strokeWidth="2.2" />
+        </g>
+
+        {/* Bản vẽ hình chiếu vuông góc (Vẽ kỹ thuật) */}
+        <g transform="translate(124, 18)">
+          <rect x="6" y="8" width="38" height="28" rx="3" fill="#FEF3C7" stroke="#D97706" strokeWidth="2.2" />
+          <rect x="50" y="8" width="28" height="28" rx="3" fill="#FFEDD5" stroke="#EA580C" strokeWidth="2.2" />
+          <rect x="6" y="44" width="38" height="24" rx="3" fill="#E0F2FE" stroke="#0284C7" strokeWidth="2.2" />
+          <path d="M44 22h6M25 36v8" stroke="#94A3B8" strokeWidth="1.8" strokeDasharray="3 3" />
         </g>
       </svg>
     );
@@ -76,7 +98,7 @@ export default function GradeOverviewView({ info, subjects, experiments }) {
 
   return (
     <main className="bg-background">
-      {/* ===== 1. BANNER ĐẦU TRANG LỚP 6 ===== */}
+      {/* ===== 1. BANNER ĐẦU TRANG KHỐI LỚP ===== */}
       <section className="relative overflow-hidden border-b border-border/60 bg-linear-to-br from-secondary-light via-surface to-[#fefce8]">
         <div
           aria-hidden="true"
@@ -157,12 +179,16 @@ export default function GradeOverviewView({ info, subjects, experiments }) {
         </div>
       </section>
 
-      {/* ===== 2. 2 BOX MÔN HỌC CHÍNH: KHTN & TOÁN ===== */}
+      {/* ===== 2. DANH MỤC MÔN HỌC CHÍNH ===== */}
       <section
         aria-labelledby="subjects-heading"
         className="py-10 sm:py-12 lg:py-16"
       >
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+        <div
+          className={`mx-auto px-4 sm:px-6 lg:px-8 ${
+            subjects.length >= 3 ? "max-w-7xl" : "max-w-5xl"
+          }`}
+        >
           <div className="text-center">
             <h2
               id="subjects-heading"
@@ -176,7 +202,13 @@ export default function GradeOverviewView({ info, subjects, experiments }) {
             </p>
           </div>
 
-          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:gap-8">
+          <div
+            className={`mt-8 grid grid-cols-1 gap-6 ${
+              subjects.length >= 3
+                ? "md:grid-cols-2 lg:grid-cols-3"
+                : "md:grid-cols-2 lg:gap-8"
+            }`}
+          >
             {subjects.map((subject) => {
               const expCount = countBySubject[subject.id] || 0;
               const href = `/lop-${info.grade}/${subject.slug}`;
