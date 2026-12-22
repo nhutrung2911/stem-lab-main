@@ -327,6 +327,39 @@ export function ExperimentIllustration({ name }) {
       );
 
     // ===== LỚP 8 =====
+    case "density-measure":
+      return (
+        <svg viewBox="0 0 160 110" fill="none" className="h-28 w-40" aria-hidden="true">
+          {/* Cân điện tử + khối vật mẫu */}
+          <rect x="18" y="70" width="66" height="22" rx="6" fill="#E2E8F0" stroke="#475569" strokeWidth="2.4" />
+          <rect x="30" y="76" width="42" height="10" rx="2.5" fill="#FFFFFF" />
+          <text x="51" y="84" textAnchor="middle" fill="#0284C7" fontSize="8.5" fontWeight="800">54.0 g</text>
+          <rect x="37" y="42" width="28" height="26" rx="4" fill="#FACC15" stroke="#CA8A04" strokeWidth="2.4" />
+          {/* Bình chia độ đo thể tích */}
+          <rect x="104" y="20" width="32" height="72" rx="5" fill="#FFFFFF" stroke="#0284C7" strokeWidth="2.4" />
+          <rect x="106.5" y="48" width="27" height="41.5" rx="3" fill="#BAE6FD" />
+          <path d="M106 34h8M106 46h11M106 58h8M106 70h11" stroke="#0284C7" strokeWidth="2" strokeLinecap="round" />
+          <text x="120" y="15" textAnchor="middle" fill="#0369A1" fontSize="9.5" fontWeight="800">m / V</text>
+        </svg>
+      );
+    case "liquid-pressure":
+      return (
+        <svg viewBox="0 0 160 110" fill="none" className="h-28 w-40" aria-hidden="true">
+          {/* Bình trụ chứa chất lỏng */}
+          <rect x="30" y="22" width="64" height="72" rx="6" fill="#E0F2FE" stroke="#0284C7" strokeWidth="2.5" />
+          <rect x="32.5" y="34" width="59" height="57.5" rx="4" fill="#BAE6FD" />
+          {/* Độ sâu h */}
+          <path d="M44 36v36" stroke="#0369A1" strokeWidth="2" strokeDasharray="3 3" />
+          <text x="38" y="58" fill="#0369A1" fontSize="10" fontWeight="800">h</text>
+          {/* Đầu dò áp suất nối đồng hồ áp kế */}
+          <circle cx="62" cy="72" r="7" fill="#F97316" stroke="#C2410C" strokeWidth="2.2" />
+          <path d="M62 65V34c0-10 12-16 26-16h18v16" stroke="#475569" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="118" cy="52" r="20" fill="#FFFFFF" stroke="#0284C7" strokeWidth="2.5" />
+          <path d="M118 52l9-8" stroke="#EA580C" strokeWidth="2.6" strokeLinecap="round" />
+          <circle cx="118" cy="52" r="3" fill="#475569" />
+          <text x="118" y="65" textAnchor="middle" fill="#0369A1" fontSize="8.5" fontWeight="800">Pa</text>
+        </svg>
+      );
     case "archimedes":
       return (
         <svg viewBox="0 0 160 110" fill="none" className="h-28 w-40" aria-hidden="true">
