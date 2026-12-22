@@ -99,3 +99,33 @@ export function getAllGradeSubjectParams() {
   }
   return params;
 }
+
+export function getGradeExperimentData(grade, subjectSlug, experimentId) {
+  const subjectData = getGradeSubjectData(grade, subjectSlug);
+  if (!subjectData) return null;
+
+  const experiment =
+    subjectData.experiments.find((exp) => exp.id === experimentId) || null;
+  if (!experiment) return null;
+
+  return {
+    subject: subjectData.subject,
+    experiment,
+  };
+}
+
+export function getAllGradeExperimentParams() {
+  const params = [];
+  for (const [grade, data] of Object.entries(GRADE_CATALOG)) {
+    const slugBySubjectId = Object.fromEntries(
+      data.subjects.map((s) => [s.id, s.slug])
+    );
+    for (const exp of data.experiments) {
+      const subjectSlug = slugBySubjectId[exp.subjectId];
+      if (subjectSlug) {
+        params.push({ grade, subject: subjectSlug, experiment: exp.id });
+      }
+    }
+  }
+  return params;
+}

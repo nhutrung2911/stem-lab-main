@@ -18,6 +18,10 @@ const nextConfig = {
         source: "/lop-:grade(6|7|8|9)/:subject",
         destination: "/grade/:grade/:subject",
       },
+      {
+        source: "/lop-:grade(6|7|8|9)/:subject/:experiment",
+        destination: "/grade/:grade/:subject/:experiment",
+      },
     ];
   },
   turbopack: {
