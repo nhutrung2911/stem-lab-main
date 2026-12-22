@@ -168,10 +168,10 @@ export default function GradeOverviewView({ info, subjects, experiments }) {
               </div>
               <div className="rounded-xl border border-border/80 bg-surface/90 px-4 py-3 text-center shadow-xs">
                 <p className="text-xl font-extrabold text-sky-600 sm:text-2xl">
-                  100%
+                  2018
                 </p>
                 <p className="mt-0.5 text-[11px] font-medium text-text-muted sm:text-xs">
-                  Bám sát SGK
+                  Định hướng GDPT
                 </p>
               </div>
             </div>
@@ -260,18 +260,6 @@ export default function GradeOverviewView({ info, subjects, experiments }) {
                     <p className="mt-3 text-sm leading-relaxed text-text-muted">
                       {subject.description}
                     </p>
-
-                    {/* Tags phân môn / mảng kiến thức */}
-                    <div className="mt-4 flex flex-wrap gap-1.5">
-                      {subject.subSubjectTags.map((tag) => (
-                        <span
-                          key={tag.id}
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${tag.badgeClass}`}
-                        >
-                          {tag.label}
-                        </span>
-                      ))}
-                    </div>
 
                     {/* Các chủ đề trọng tâm */}
                     <ul className="mt-4 space-y-2 border-t border-border/60 pt-4">
