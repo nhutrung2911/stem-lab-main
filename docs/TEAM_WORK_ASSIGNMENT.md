@@ -1,7 +1,7 @@
-# 🧪 Phân Công Công Việc & Thư Viện JS — STEM Lab (4 Thành Viên)
+# 🧪 Phân Công Công Việc & Thư Viện JS — STEM Lab)
 
 
-## 1. Kiến trúc làm việc nhóm (0% xung đột Git)
+## 1. Kiến trúc làm việc nhóm 
 
 Toàn bộ khung UI dùng chung (`simulations/common/`), 50 route mô phỏng (`/lop-6..9/:subject/:experiment`) và cơ chế tự động mở khóa nút **"Mở phòng mô phỏng →"** đã sẵn sàng.
 
@@ -36,7 +36,7 @@ frontend/src/components/simulations/
 
 ## 3. Bộ thư viện JS khuyên dùng (Next.js 16.5 + React 19.3)
 
-Chỉ cài tối đa **3–4 thư viện lõi** nhẹ, tương thích hoàn toàn với React 19 và chạy ở Frontend (`"use client"`):
+Chỉ cài tối đa **3–4 thư viện lõi** nhẹ keng xà beng , tương thích hoàn toàn với React 19 và chạy ở Frontend (`"use client"`):
 
 ```bash
 cd frontend
