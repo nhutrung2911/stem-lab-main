@@ -32,10 +32,7 @@ frontend/src/components/simulations/
 | **Thành viên 3** | **Lớp 8** | `simulations/grade8/` | **14 bài** | KHTN 8 (9) • Công nghệ 8 (2) • Toán 8 (3) | `feat/sim-grade-8` |
 | **Thành viên 4** | **Lớp 9** | `simulations/grade9/` | **14 bài** | KHTN 9 (9) • Toán 9 (5) | `feat/sim-grade-9` |
 
-> [!TIP]
-> **Cân bằng khối lượng:** Thành viên 1 (10 bài) có thể hỗ trợ kiểm thử responsive toàn bộ mô phỏng hoặc nhận thêm 1–2 bài cơ bản ở Lớp 8/9 nếu nhóm cần đẩy nhanh tiến độ.
 
----
 
 ## 3. Bộ thư viện JS khuyên dùng (Next.js 16.5 + React 19.3)
 
