@@ -1,8 +1,4 @@
-"use client";
-
-import { useMemo, useState } from "react";
 import Link from "next/link";
-import { hasSimulation } from "@/components/simulations/registry";
 import { ExperimentIllustration, SubjectIcon } from "./SubjectIcons";
 
 const DIFFICULTY_BADGE_STYLE = {
@@ -18,15 +14,10 @@ export default function SubjectDetailView({
   experiments,
   otherSubjects,
 }) {
-  const [activeExperiment, setActiveExperiment] = useState(null);
-
-  const branchMap = useMemo(() => {
-    const map = {};
-    for (const b of branches) {
-      map[b.id] = b;
-    }
-    return map;
-  }, [branches]);
+  const branchMap = {};
+  for (const b of branches) {
+    branchMap[b.id] = b;
+  }
 
   return (
     <main className="bg-background">
@@ -136,15 +127,18 @@ export default function SubjectDetailView({
               const diffClass =
                 DIFFICULTY_BADGE_STYLE[exp.difficulty] ||
                 "bg-slate-100 text-slate-700 border-slate-200";
+              const lessonHref = `/lop-${grade}/${subject.slug}/${exp.id}`;
 
               return (
                 <article
                   key={exp.id}
                   className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-sm transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-md"
                 >
-                  <div
-                    className={`relative flex h-40 w-full items-center justify-center overflow-hidden bg-linear-to-b px-5 py-4 ${branch?.bannerClass || subject.bannerClass
-                      }`}
+                  <Link
+                    href={lessonHref}
+                    className={`relative flex h-40 w-full items-center justify-center overflow-hidden bg-linear-to-b px-5 py-4 ${
+                      branch?.bannerClass || subject.bannerClass
+                    }`}
                   >
                     <div className="transition-transform duration-300 group-hover:scale-105">
                       <ExperimentIllustration name={exp.illustration} />
@@ -155,7 +149,7 @@ export default function SubjectDetailView({
                     >
                       {exp.difficulty}
                     </span>
-                  </div>
+                  </Link>
 
                   <div className="flex flex-1 flex-col px-5 pb-5 pt-4">
                     <div className="flex items-center gap-2">
@@ -166,8 +160,8 @@ export default function SubjectDetailView({
                       </span>
                     </div>
 
-                    <h3 className="mt-2.5 text-base font-bold leading-snug text-text-primary group-hover:text-primary">
-                      {exp.title}
+                    <h3 className="mt-2.5 text-base font-bold leading-snug text-text-primary transition-colors group-hover:text-primary">
+                      <Link href={lessonHref}>{exp.title}</Link>
                     </h3>
 
                     <p className="mt-1.5 text-xs leading-relaxed text-text-muted sm:text-sm">
@@ -215,13 +209,12 @@ export default function SubjectDetailView({
                         </span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setActiveExperiment(exp)}
-                        className="cursor-pointer rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-primary-hover"
+                      <Link
+                        href={lessonHref}
+                        className="rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-primary-hover"
                       >
                         Xem chi tiết
-                      </button>
+                      </Link>
                     </div>
                   </div>
                 </article>
@@ -230,169 +223,6 @@ export default function SubjectDetailView({
           </div>
         </div>
       </section>
-
-      {/* ===== MODAL CHI TIẾT BÀI HỌC & MÔ PHỎNG ===== */}
-      {activeExperiment && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="exp-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
-          onClick={() => setActiveExperiment(null)}
-        >
-          <div
-            className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-surface shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              className={`relative flex items-center justify-between bg-linear-to-r px-6 py-5 ${branchMap[activeExperiment.branchId]?.bannerClass ||
-                subject.bannerClass
-                }`}
-            >
-              <div>
-                <span
-                  className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${subject.badgeClass}`}
-                >
-                  {subject.shortLabel}
-                </span>
-                <h3
-                  id="exp-modal-title"
-                  className="mt-2 text-lg font-extrabold text-text-primary sm:text-xl"
-                >
-                  {activeExperiment.title}
-                </h3>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setActiveExperiment(null)}
-                aria-label="Đóng hộp thoại"
-                className="ml-4 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface/90 text-text-secondary shadow-xs transition-colors hover:bg-surface hover:text-text-primary"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="space-y-5 px-6 py-5">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                {activeExperiment.description}
-              </p>
-
-              <div className="rounded-xl border border-border bg-background px-4 py-3 text-xs text-text-secondary">
-                <span className="font-bold text-text-primary">
-                  Tham chiếu chương / bài học:{" "}
-                </span>
-                {activeExperiment.textbookRef}
-              </div>
-
-              {Array.isArray(activeExperiment.activities) &&
-                activeExperiment.activities.length > 0 && (
-                  <div>
-                    <h4 className="text-sm font-bold text-text-primary">
-                      Các hoạt động thí nghiệm thành phần
-                    </h4>
-                    <div className="mt-2 space-y-2">
-                      {activeExperiment.activities.map((act) => (
-                        <div
-                          key={act.id}
-                          className="rounded-xl border border-border/80 bg-background px-3.5 py-2.5"
-                        >
-                          <p className="text-xs font-bold text-primary-dark sm:text-sm">
-                            {act.title}
-                          </p>
-                          <p className="mt-1 text-xs leading-relaxed text-text-secondary">
-                            {act.description}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-              <div>
-                <h4 className="text-sm font-bold text-text-primary">
-                  Mục tiêu kiến thức cần đạt
-                </h4>
-                <ul className="mt-2 space-y-1.5">
-                  {activeExperiment.objectives.map((obj) => (
-                    <li
-                      key={obj}
-                      className="flex items-start gap-2 text-xs leading-relaxed text-text-secondary sm:text-sm"
-                    >
-                      <span className="mt-1 text-primary" aria-hidden="true">
-                        ✓
-                      </span>
-                      <span>{obj}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div>
-                <h4 className="text-sm font-bold text-text-primary">
-                  Dụng cụ &amp; nguyên liệu mô phỏng
-                </h4>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {activeExperiment.materials.map((mat) => (
-                    <span
-                      key={mat}
-                      className="rounded-lg border border-border bg-background px-3 py-1 text-xs font-medium text-text-secondary"
-                    >
-                      {mat}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {activeExperiment.safetyNote && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs leading-relaxed text-amber-900">
-                  <span className="font-bold">
-                    Lưu ý an toàn &amp; giới hạn khoa học:{" "}
-                  </span>
-                  {activeExperiment.safetyNote}
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-background px-6 py-4">
-              <span className="text-xs text-text-muted">
-                {activeExperiment.stepsCount} bước thực hành •{" "}
-                {activeExperiment.duration} • Mức độ:{" "}
-                <strong className="text-text-primary">
-                  {activeExperiment.difficulty}
-                </strong>
-              </span>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveExperiment(null)}
-                  className="cursor-pointer rounded-lg border border-border bg-surface px-4 py-2 text-xs font-semibold text-text-secondary transition-colors hover:bg-background"
-                >
-                  Đóng
-                </button>
-                {hasSimulation(activeExperiment.id) ? (
-                  <Link
-                    href={`/lop-${grade}/${subject.slug}/${activeExperiment.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-primary-hover"
-                  >
-                    Mở phòng mô phỏng →
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    disabled
-                    title="Phòng mô phỏng tương tác đang được phát triển"
-                    className="cursor-not-allowed rounded-lg bg-primary/60 px-4 py-2 text-xs font-semibold text-white"
-                  >
-                    Mô phỏng (Sắp ra mắt)
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </main>
   );
 }
