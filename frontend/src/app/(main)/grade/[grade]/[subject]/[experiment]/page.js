@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
+import LessonDetailView from "@/components/grade/LessonDetailView";
 import ScrollToTopButton from "@/components/ScrollToTopButton";
-import SimulationHost from "@/components/simulations/SimulationHost";
 import {
   getAllGradeExperimentParams,
   getGradeExperimentData,
@@ -23,16 +23,18 @@ export async function generateMetadata({ params }) {
   };
 }
 
-export default async function ExperimentSimulationPage({ params }) {
+export default async function ExperimentLessonPage({ params }) {
   const { grade, subject: subjectSlug, experiment: experimentId } = await params;
   const data = getGradeExperimentData(grade, subjectSlug, experimentId);
   if (!data) notFound();
 
   return (
     <>
-      <SimulationHost
+      <LessonDetailView
         grade={grade}
         subject={data.subject}
+        branches={data.branches}
+        experiments={data.experiments}
         experiment={data.experiment}
       />
       <ScrollToTopButton />

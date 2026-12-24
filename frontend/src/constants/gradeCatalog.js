@@ -110,6 +110,8 @@ export function getGradeExperimentData(grade, subjectSlug, experimentId) {
 
   return {
     subject: subjectData.subject,
+    branches: subjectData.branches,
+    experiments: subjectData.experiments,
     experiment,
   };
 }
