@@ -15,6 +15,7 @@ import {
   SafetyBanner,
   SimulationShell,
   ThreeStage,
+  createBeakerScaleTexture,
   createLabelSprite,
   updateLabelSprite,
 } from "@/components/simulations/common";
@@ -551,47 +552,77 @@ export default function Khtn6PhepDoSim({ experiment }) {
       };
     }
 
-    // ===== 4. ĐO NHIỆT ĐỘ 3D (CỐC NƯỚC + NHIỆT KẾ RƯỢU / Y TẾ) =====
+    // ===== 4. ĐO NHIỆT ĐỘ 3D (CỐC THỦY TINH BOROSILICATE CÓ VẠCH + NHIỆT KẾ RƯỢU / Y TẾ) =====
+    const beakerPts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.72, 0.0),
+      new THREE.Vector2(0.73, 0.04),
+      new THREE.Vector2(0.76, 1.44),
+      new THREE.Vector2(0.81, 1.49),
+    ];
     const beakerGlass = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.75, 0.72, 1.48, 36, 1, true),
+      new THREE.LatheGeometry(beakerPts, 44),
       new THREE.MeshPhysicalMaterial({
-        color: "#e0f2fe",
+        color: "#f0f9ff",
         transparent: true,
-        opacity: 0.35,
-        roughness: 0.08,
+        opacity: 0.34,
+        roughness: 0.05,
+        clearcoat: 1.0,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
-    beakerGlass.position.set(0, 0.76, 0);
+    beakerGlass.position.set(0, 0.02, 0);
     scene.add(beakerGlass);
+
+    const beakerScale = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.765, 0.738, 1.15, 40, 1, true),
+      new THREE.MeshBasicMaterial({
+        map: createBeakerScaleTexture(THREE),
+        transparent: true,
+        opacity: 0.8,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    beakerScale.position.set(0, 0.72, 0);
+    scene.add(beakerScale);
 
     const waterMat = new THREE.MeshPhysicalMaterial({
       color: "#fde68a",
       transparent: true,
-      opacity: 0.65,
-      roughness: 0.12,
+      opacity: 0.62,
+      roughness: 0.08,
+      clearcoat: 0.9,
     });
     const waterCyl = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.7, 0.68, 1.02, 32),
+      new THREE.CylinderGeometry(0.71, 0.69, 1.02, 36),
       waterMat
     );
-    waterCyl.position.set(0, 0.53, 0);
+    waterCyl.position.set(0, 0.54, 0);
     scene.add(waterCyl);
 
-    // Nhiệt kế 3D cắm thẳng đứng trong cốc
+    // Nhiệt kế 3D cắm thẳng đứng trong cốc (thân thủy tinh + vạch chia trắng phía sau)
     const thermoGroup = new THREE.Group();
     const thermoStem = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.055, 0.055, 2.25, 20),
+      new THREE.CylinderGeometry(0.058, 0.058, 2.28, 22),
       new THREE.MeshPhysicalMaterial({
-        color: "#ffffff",
+        color: "#f8fafc",
         transparent: true,
-        opacity: 0.58,
-        roughness: 0.1,
+        opacity: 0.5,
+        roughness: 0.06,
+        clearcoat: 1.0,
       })
     );
-    thermoStem.position.y = 1.2;
+    thermoStem.position.y = 1.22;
     thermoGroup.add(thermoStem);
+
+    const thermoBack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.065, 1.9, 0.012),
+      new THREE.MeshStandardMaterial({ color: "#f8fafc", roughness: 0.4 })
+    );
+    thermoBack.position.set(0, 1.28, -0.028);
+    thermoGroup.add(thermoBack);
 
     const bulbMat = new THREE.MeshStandardMaterial({
       color: "#dc2626",

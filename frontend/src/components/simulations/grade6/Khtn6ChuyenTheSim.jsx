@@ -26,6 +26,7 @@ import {
   ParamSlider,
   SimulationShell,
   ThreeStage,
+  createBeakerScaleTexture,
   createLabelSprite,
   updateLabelSprite,
   useClientMounted,
@@ -202,96 +203,153 @@ export default function Khtn6ChuyenTheSim({ experiment }) {
     gauze.receiveShadow = true;
     scene.add(gauze);
 
-    // Đèn cồn thủy tinh + bấc + ngọn lửa 3D
+    // Đèn cồn bầu thủy tinh tròn (LatheGeometry) + bấc + ngọn lửa 3 lớp + PointLight
+    const lampPts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.32, 0.0),
+      new THREE.Vector2(0.34, 0.05),
+      new THREE.Vector2(0.3, 0.24),
+      new THREE.Vector2(0.14, 0.34),
+      new THREE.Vector2(0.1, 0.39),
+    ];
     const lampGlass = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.32, 0.34, 24),
+      new THREE.LatheGeometry(lampPts, 32),
       new THREE.MeshPhysicalMaterial({
         color: "#e0f2fe",
         transparent: true,
-        opacity: 0.68,
-        roughness: 0.1,
+        opacity: 0.52,
+        roughness: 0.06,
+        clearcoat: 1.0,
+        side: THREE.DoubleSide,
       })
     );
-    lampGlass.position.set(labCenterX, 0.17, 0);
+    lampGlass.position.set(labCenterX, 0.01, 0);
     lampGlass.castShadow = true;
     scene.add(lampGlass);
 
     const alcoholLiquid = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.28, 0.2, 24),
-      new THREE.MeshStandardMaterial({
+      new THREE.CylinderGeometry(0.24, 0.29, 0.19, 28),
+      new THREE.MeshPhysicalMaterial({
         color: "#38bdf8",
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.52,
+        roughness: 0.08,
       })
     );
-    alcoholLiquid.position.set(labCenterX, 0.12, 0);
+    alcoholLiquid.position.set(labCenterX, 0.11, 0);
     scene.add(alcoholLiquid);
 
     const wickHolder = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.075, 0.1, 16),
+      new THREE.CylinderGeometry(0.065, 0.08, 0.1, 18),
       new THREE.MeshStandardMaterial({
         color: "#d97706",
-        metalness: 0.75,
-        roughness: 0.25,
+        metalness: 0.85,
+        roughness: 0.22,
       })
     );
-    wickHolder.position.set(labCenterX, 0.37, 0);
+    wickHolder.position.set(labCenterX, 0.4, 0);
     scene.add(wickHolder);
 
     const flameGroup = new THREE.Group();
-    flameGroup.position.set(labCenterX, 0.42, 0);
+    flameGroup.position.set(labCenterX, 0.45, 0);
     const outerFlame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.12, 0.42, 18),
+      new THREE.ConeGeometry(0.125, 0.44, 20),
       new THREE.MeshBasicMaterial({
         color: "#f97316",
         transparent: true,
-        opacity: 0.86,
+        opacity: 0.84,
       })
     );
-    outerFlame.position.y = 0.21;
+    outerFlame.position.y = 0.22;
     flameGroup.add(outerFlame);
 
     const innerFlame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.065, 0.24, 16),
+      new THREE.ConeGeometry(0.07, 0.26, 18),
       new THREE.MeshBasicMaterial({
         color: "#fef08a",
         transparent: true,
         opacity: 0.95,
       })
     );
-    innerFlame.position.y = 0.12;
+    innerFlame.position.y = 0.14;
     flameGroup.add(innerFlame);
+
+    const blueCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 14, 12),
+      new THREE.MeshBasicMaterial({
+        color: "#38bdf8",
+        transparent: true,
+        opacity: 0.88,
+      })
+    );
+    blueCore.position.y = 0.045;
+    flameGroup.add(blueCore);
+
+    const flameLight = new THREE.PointLight("#fb923c", 2.4, 3.6, 1.8);
+    flameLight.position.y = 0.24;
+    flameGroup.add(flameLight);
     scene.add(flameGroup);
 
-    // ===== 2. CỐC THỦY TINH BEAKER 3D + ĐÁ VIÊN + NƯỚC + BỌT SÔI + NHIỆT KẾ =====
+    // ===== 2. CỐC THỦY TINH BEAKER 3D (LatheGeometry + vạch chia mL) + ĐÁ VIÊN + NƯỚC + NHIỆT KẾ =====
     const beakerBaseY = standHeight + 0.035;
     const beakerR = 0.45;
     const beakerH = 1.08;
 
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: "#e0f2fe",
+      color: "#f0f9ff",
       transparent: true,
       opacity: 0.34,
-      roughness: 0.08,
-      metalness: 0.05,
+      roughness: 0.05,
+      metalness: 0.04,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
 
+    const beakerPts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(beakerR * 0.94, 0.0),
+      new THREE.Vector2(beakerR * 0.96, 0.03),
+      new THREE.Vector2(beakerR, beakerH - 0.03),
+      new THREE.Vector2(beakerR * 1.05, beakerH),
+    ];
     const beakerWall = new THREE.Mesh(
-      new THREE.CylinderGeometry(beakerR, beakerR * 0.96, beakerH, 32, 1, true),
+      new THREE.LatheGeometry(beakerPts, 40),
       glassMat
     );
-    beakerWall.position.set(labCenterX, beakerBaseY + beakerH / 2, 0);
+    beakerWall.position.set(labCenterX, beakerBaseY, 0);
     scene.add(beakerWall);
 
-    const beakerRim = new THREE.Mesh(
-      new THREE.TorusGeometry(beakerR, 0.018, 12, 36),
-      new THREE.MeshStandardMaterial({
-        color: "#bae6fd",
-        roughness: 0.15,
+    // Vạch chia thể tích 50–200 mL khắc trên thành cốc
+    const scaleCyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(
+        beakerR * 1.005,
+        beakerR * 0.97,
+        beakerH * 0.78,
+        36,
+        1,
+        true
+      ),
+      new THREE.MeshBasicMaterial({
+        map: createBeakerScaleTexture(THREE),
         transparent: true,
-        opacity: 0.75,
+        opacity: 0.82,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    scaleCyl.position.set(labCenterX, beakerBaseY + beakerH * 0.48, 0);
+    scene.add(scaleCyl);
+
+    const beakerRim = new THREE.Mesh(
+      new THREE.TorusGeometry(beakerR * 1.03, 0.016, 12, 40),
+      new THREE.MeshPhysicalMaterial({
+        color: "#e0f2fe",
+        roughness: 0.06,
+        clearcoat: 1.0,
+        transparent: true,
+        opacity: 0.78,
       })
     );
     beakerRim.rotation.x = Math.PI / 2;
