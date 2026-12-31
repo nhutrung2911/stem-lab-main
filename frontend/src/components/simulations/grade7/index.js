@@ -7,17 +7,30 @@
  * 3. Nút "Mở phòng mô phỏng" trên web sẽ tự động mở khóa cho bài đó!
  */
 
+import Khtn7GuongPhangSim from "./Khtn7GuongPhangSim";
+import Khtn7NguyenTuSim from "./Khtn7NguyenTuSim";
+import Toan7HinhKhoiSim from "./Toan7HinhKhoiSim";
+import Khtn7PhanTuSim from "./Khtn7PhanTuSim";
+import Khtn7NamChamSim from "./Khtn7NamChamSim";
+import Khtn7TocDoSim from "./Khtn7TocDoSim";
+import Khtn7QuangHopSim from "./Khtn7QuangHopSim";
+import Khtn7HoHapSim from "./Khtn7HoHapSim";
+import Khtn7VanChuyenNuocSim from "./Khtn7VanChuyenNuocSim";
+import Khtn7SongAmSim from "./Khtn7SongAmSim";
+import Toan7TamGiacSim from "./Toan7TamGiacSim";
+import Toan7XacSuatSim from "./Toan7XacSuatSim";
+
 export const GRADE_7_SIMULATIONS = {
-  // "khtn7-toc-do-do-thi": ...,
-  // "khtn7-song-am": ...,
-  // "khtn7-anh-sang-guong-phang": ...,
-  // "khtn7-nam-cham-dien": ...,
-  // "khtn7-nguyen-tu-bohr": ...,
-  // "khtn7-phan-tu-lien-ket": ...,
-  // "khtn7-quang-hop": ...,
-  // "khtn7-ho-hap-te-bao": ...,
-  // "khtn7-van-chuyen-nuoc": ...,
-  // "toan7-tam-giac-dong-quy": ...,
-  // "toan7-bien-co-xac-suat": ...,
-  // "toan7-hinh-khoi-3d": ...,
+  "khtn7-toc-do-do-thi": Khtn7TocDoSim,
+  "khtn7-song-am": Khtn7SongAmSim,
+  "khtn7-anh-sang-guong-phang": Khtn7GuongPhangSim,
+  "khtn7-nam-cham-dien": Khtn7NamChamSim,
+  "khtn7-nguyen-tu-bohr": Khtn7NguyenTuSim,
+  "khtn7-phan-tu-lien-ket": Khtn7PhanTuSim,
+  "khtn7-quang-hop": Khtn7QuangHopSim,
+  "khtn7-ho-hap-te-bao": Khtn7HoHapSim,
+  "khtn7-van-chuyen-nuoc": Khtn7VanChuyenNuocSim,
+  "toan7-tam-giac-dong-quy": Toan7TamGiacSim,
+  "toan7-bien-co-xac-suat": Toan7XacSuatSim,
+  "toan7-hinh-khoi-3d": Toan7HinhKhoiSim,
 };
