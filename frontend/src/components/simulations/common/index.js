@@ -11,6 +11,8 @@ export {
   createLabelSprite,
   updateLabelSprite,
   disposeObject3D,
+  createSoftSteamTexture,
+  createBeakerScaleTexture,
 } from "./ThreeStage";
 export {
   SimulationProvider,

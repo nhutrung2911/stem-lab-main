@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
   MeasurementTable,
   MetricCard,
   MetricGrid,
   SafetyBanner,
   SimulationShell,
+  ThreeStage,
+  createLabelSprite,
+  updateLabelSprite,
 } from "@/components/simulations/common";
 
 export default function Khtn6ViKhuanNguyenSinhSim({ experiment }) {
@@ -15,252 +18,514 @@ export default function Khtn6ViKhuanNguyenSinhSim({ experiment }) {
   const [records, setRecords] = useState([]);
 
   // Tab 1: Nguyên sinh vật
-  const [pondMag, setPondMag] = useState(400); // 100 | 400
+  const [pondMag, setPondMag] = useState(400);
   const [useCottonFibers, setUseCottonFibers] = useState(true);
 
   // Tab 2: Vi khuẩn sữa chua
-  const [bacteriaMag, setBacteriaMag] = useState(1000); // 100 | 400 | 1000
+  const [bacteriaMag, setBacteriaMag] = useState(1000);
   const [bacteriaStained, setBacteriaStained] = useState(true);
 
-  const canvasRef = useRef(null);
-  const microbesRef = useRef(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return undefined;
-    const ctx = canvas.getContext("2d");
-
-    if (!microbesRef.current) {
-      microbesRef.current = [
-        // Trùng giày (Paramecium)
-        { type: "paramecium", x: 110, y: 95, angle: 0.3, speed: 1.3 },
-        { type: "paramecium", x: 175, y: 165, angle: -2.1, speed: 1.1 },
-        // Trùng roi xanh (Euglena)
-        { type: "euglena", x: 145, y: 120, angle: 1.2, speed: 1.6 },
-        { type: "euglena", x: 90, y: 155, angle: -0.7, speed: 1.5 },
-        { type: "euglena", x: 160, y: 80, angle: 2.5, speed: 1.4 },
-      ];
-    }
-
-    let rafId;
-    const draw = () => {
-      const size = canvas.width;
-      const center = size / 2;
-      const radius = center - 8;
-
-      ctx.clearRect(0, 0, size, size);
-
-      // Cắt khung tròn thị trường kính hiển vi
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(center, center, radius, 0, Math.PI * 2);
-      ctx.clip();
-
-      if (activityId === "quan-sat-nguyen-sinh-vat") {
-        ctx.fillStyle = "#ecfdf5";
-        ctx.fillRect(0, 0, size, size);
-
-        const scale = pondMag === 400 ? 1.25 : 0.7;
-        const speedFactor = !isRunning ? 0 : useCottonFibers ? 0.42 : 1.35;
-
-        // Vẽ vài sợi bông hãm tốc độ bơi
-        if (useCottonFibers) {
-          ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(25, 70);
-          ctx.quadraticCurveTo(130, 120, 235, 95);
-          ctx.moveTo(65, 220);
-          ctx.quadraticCurveTo(125, 130, 200, 35);
-          ctx.stroke();
-        }
-
-        const list = microbesRef.current;
-        for (const m of list) {
-          m.x += Math.cos(m.angle) * m.speed * speedFactor;
-          m.y += Math.sin(m.angle) * m.speed * speedFactor;
-          const dist = Math.hypot(m.x - center, m.y - center);
-          if (dist > radius - 22) {
-            m.angle = Math.atan2(center - m.y, center - m.x) + (Math.random() - 0.5) * 0.6;
-          }
-
-          ctx.save();
-          ctx.translate(m.x, m.y);
-          ctx.rotate(m.angle);
-          ctx.scale(scale, scale);
-
-          if (m.type === "paramecium") {
-            // Hình đế giày + lông bơi quanh cơ thể + 2 nhân + không bào co bóp
-            ctx.fillStyle = "rgba(186, 230, 253, 0.85)";
-            ctx.strokeStyle = "#0284c7";
-            ctx.lineWidth = 1.6;
-            ctx.beginPath();
-            ctx.ellipse(0, 0, 26, 10, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-
-            // Lông bơi mịn xung quanh
-            ctx.strokeStyle = "rgba(2, 132, 199, 0.55)";
-            ctx.lineWidth = 0.9;
-            for (let a = 0; a < Math.PI * 2; a += 0.35) {
-              ctx.beginPath();
-              ctx.moveTo(Math.cos(a) * 26, Math.sin(a) * 10);
-              ctx.lineTo(Math.cos(a) * 30, Math.sin(a) * 13);
-              ctx.stroke();
-            }
-
-            // Nhân lớn + không bào co bóp hình hoa thị
-            ctx.fillStyle = "#0369a1";
-            ctx.beginPath();
-            ctx.ellipse(-3, 0, 6, 4, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.fillStyle = "#ffffff";
-            ctx.beginPath();
-            ctx.arc(13, 0, 3, 0, Math.PI * 2);
-            ctx.fill();
-          } else {
-            // Trùng roi xanh (Euglena): hình thoi xanh lục + điểm mắt đỏ + roi dài phía trước
-            ctx.fillStyle = "rgba(74, 222, 128, 0.88)";
-            ctx.strokeStyle = "#15803d";
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.ellipse(0, 0, 17, 6.5, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-
-            // Điểm mắt đỏ & hạt diệp lục
-            ctx.fillStyle = "#dc2626";
-            ctx.beginPath();
-            ctx.arc(10, -2, 1.8, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.fillStyle = "#166534";
-            ctx.beginPath();
-            ctx.arc(-3, 0, 3, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Roi bơi phía đầu
-            const wave = Math.sin(performance.now() / 80) * 4;
-            ctx.strokeStyle = "#14532d";
-            ctx.lineWidth = 1.3;
-            ctx.beginPath();
-            ctx.moveTo(17, 0);
-            ctx.quadraticCurveTo(25, wave, 33, -wave * 0.6);
-            ctx.stroke();
-          }
-          ctx.restore();
-        }
-      } else {
-        // Tab 2: Tiêu bản sữa chua cố định (vi khuẩn kích thước rất nhỏ 1-5 μm)
-        ctx.fillStyle = "#f8fafc";
-        ctx.fillRect(0, 0, size, size);
-
-        const bacScale =
-          bacteriaMag === 100 ? 0.28 : bacteriaMag === 400 ? 0.65 : 1.25;
-        const color = bacteriaStained
-          ? "#1d4ed8"
-          : "rgba(148, 163, 184, 0.35)";
-
-        // Vẽ trực khuẩn hình que (Lactobacillus)
-        const rods = [
-          [75, 80, 0.4],
-          [115, 95, -0.5],
-          [155, 78, 1.1],
-          [92, 145, 0.2],
-          [148, 138, -0.8],
-          [178, 165, 0.6],
-          [125, 178, -0.2],
-        ];
-        ctx.fillStyle = color;
-        for (const [rx, ry, ang] of rods) {
-          ctx.save();
-          ctx.translate(rx, ry);
-          ctx.rotate(ang);
-          ctx.beginPath();
-          ctx.roundRect(
-            -9 * bacScale,
-            -2.4 * bacScale,
-            18 * bacScale,
-            4.8 * bacScale,
-            2.4 * bacScale
-          );
-          ctx.fill();
-          ctx.restore();
-        }
-
-        // Vẽ chuỗi cầu khuẩn (Streptococcus thermophilus)
-        const chains = [
-          [86, 114, 0.3],
-          [142, 112, -0.4],
-          [110, 158, 0.7],
-        ];
-        for (const [cx, cy, ang] of chains) {
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.rotate(ang);
-          for (let k = -2; k <= 2; k++) {
-            ctx.beginPath();
-            ctx.arc(k * 5.2 * bacScale, 0, 2.4 * bacScale, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
-        }
-      }
-
-      // Thước tỉ lệ micromet (Scale bar) ở đáy thị trường
-      ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-      ctx.fillRect(center - 44, size - 36, 88, 20);
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(center - 32, size - 23);
-      ctx.lineTo(center + 32, size - 23);
-      ctx.stroke();
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 9.5px monospace";
-      ctx.textAlign = "center";
-      const barLabel =
-        activityId === "quan-sat-nguyen-sinh-vat"
-          ? pondMag === 400
-            ? "100 μm"
-            : "250 μm"
-          : bacteriaMag === 1000
-            ? "10 μm"
-            : bacteriaMag === 400
-              ? "25 μm"
-              : "100 μm";
-      ctx.fillText(barLabel, center, size - 27);
-
-      ctx.restore();
-
-      // Viền ống kính hiển vi
-      ctx.strokeStyle = "#1e293b";
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      ctx.arc(center, center, radius, 0, Math.PI * 2);
-      ctx.stroke();
-
-      rafId = requestAnimationFrame(draw);
-    };
-
-    rafId = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(rafId);
-  }, [
+  const liveSnapshot = {
     activityId,
+    isRunning,
     pondMag,
     useCottonFibers,
     bacteriaMag,
     bacteriaStained,
-    isRunning,
-  ]);
+  };
+  const liveRef = useRef(liveSnapshot);
+  useLayoutEffect(() => {
+    liveRef.current = liveSnapshot;
+  });
+
+  const setupThreeScene = useCallback(({ THREE, scene, sceneKey }) => {
+    const mode =
+      sceneKey || liveRef.current.activityId || "quan-sat-nguyen-sinh-vat";
+
+    // Đế vòng quang học kính hiển vi + giọt nước tiêu bản có độ cong bề mặt PBR
+    const stageRim = new THREE.Mesh(
+      new THREE.TorusGeometry(2.02, 0.065, 16, 60),
+      new THREE.MeshStandardMaterial({
+        color: "#1e293b",
+        metalness: 0.8,
+        roughness: 0.25,
+      })
+    );
+    stageRim.rotation.x = Math.PI / 2;
+    stageRim.position.y = 0.08;
+    scene.add(stageRim);
+
+    const glassPlate = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.98, 2.0, 0.09, 56),
+      new THREE.MeshPhysicalMaterial({
+        color: mode === "quan-sat-nguyen-sinh-vat" ? "#ecfdf5" : "#f0f9ff",
+        transparent: true,
+        opacity: 0.48,
+        roughness: 0.06,
+        clearcoat: 1.0,
+      })
+    );
+    glassPlate.position.y = 0.05;
+    glassPlate.receiveShadow = true;
+    scene.add(glassPlate);
+
+    // Ánh sáng truyền qua từ dưới bàn kính lên tiêu bản
+    const underLight = new THREE.PointLight(
+      mode === "quan-sat-nguyen-sinh-vat" ? "#d1fae5" : "#e0f2fe",
+      1.6,
+      5.5,
+      1.6
+    );
+    underLight.position.set(0, 0.45, 0);
+    scene.add(underLight);
+
+    const scaleSprite = createLabelSprite("Thước tỉ lệ: 100 μm", {
+      bg: "rgba(15, 23, 42, 0.9)",
+      scale: 0.3,
+    });
+    scaleSprite.position.set(0, 1.62, 0);
+    scene.add(scaleSprite);
+
+    // ===== TAB 1: NGUYÊN SINH VẬT SỐNG BƠI TRONG GIỌT NƯỚC 3D =====
+    if (mode === "quan-sat-nguyen-sinh-vat") {
+      // Mạng sợi bông tự nhiên uốn lượn (TubeGeometry) giúp hãm tốc độ bơi
+      const cottonGroup = new THREE.Group();
+      const cottonMat = new THREE.MeshPhysicalMaterial({
+        color: "#f1f5f9",
+        transparent: true,
+        opacity: 0.62,
+        roughness: 0.72,
+      });
+      const fiberPaths = [
+        [
+          new THREE.Vector3(-1.75, 0.24, -0.55),
+          new THREE.Vector3(-0.6, 0.34, -0.22),
+          new THREE.Vector3(0.55, 0.26, -0.48),
+          new THREE.Vector3(1.7, 0.3, 0.08),
+        ],
+        [
+          new THREE.Vector3(-1.35, 0.32, 0.95),
+          new THREE.Vector3(-0.25, 0.28, 0.35),
+          new THREE.Vector3(0.75, 0.38, 0.62),
+          new THREE.Vector3(1.55, 0.25, -0.68),
+        ],
+        [
+          new THREE.Vector3(-0.85, 0.22, -1.55),
+          new THREE.Vector3(-0.1, 0.35, -0.15),
+          new THREE.Vector3(0.35, 0.28, 1.35),
+        ],
+      ];
+      fiberPaths.forEach((pts) => {
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const tube = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, 28, 0.02, 8, false),
+          cottonMat
+        );
+        cottonGroup.add(tube);
+      });
+      scene.add(cottonGroup);
+
+      const worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      const swimmers = [];
+
+      // Tạo Trùng giày (Paramecium) 3D chi tiết: hình đế giày, tiêm mao, nhân lớn/nhỏ, 2 không bào co bóp
+      const createParamecium = (x, z, ang) => {
+        const g = new THREE.Group();
+
+        // Thân hình đế giày không đối xứng (LatheGeometry + rãnh miệng)
+        const paraPts = [
+          new THREE.Vector2(0.0, -0.36),
+          new THREE.Vector2(0.09, -0.32),
+          new THREE.Vector2(0.15, -0.16),
+          new THREE.Vector2(0.165, 0.04),
+          new THREE.Vector2(0.14, 0.22),
+          new THREE.Vector2(0.095, 0.34),
+          new THREE.Vector2(0.0, 0.39),
+        ];
+        const bodyGeo = new THREE.LatheGeometry(paraPts, 24);
+        bodyGeo.rotateZ(-Math.PI / 2);
+        bodyGeo.scale(1.0, 0.72, 1.0);
+        const body = new THREE.Mesh(
+          bodyGeo,
+          new THREE.MeshPhysicalMaterial({
+            color: "#7dd3fc",
+            transparent: true,
+            opacity: 0.56,
+            roughness: 0.14,
+            clearcoat: 0.9,
+          })
+        );
+        g.add(body);
+
+        // Nhân lớn hình hạt đậu + nhân nhỏ
+        const macroNuc = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.048, 0.09, 8, 14),
+          new THREE.MeshStandardMaterial({ color: "#0369a1", roughness: 0.3 })
+        );
+        macroNuc.rotation.z = Math.PI / 2;
+        macroNuc.position.set(-0.03, 0, 0.02);
+        g.add(macroNuc);
+
+        const microNuc = new THREE.Mesh(
+          new THREE.SphereGeometry(0.024, 10, 10),
+          new THREE.MeshStandardMaterial({ color: "#0c4a6e" })
+        );
+        microNuc.position.set(0.02, 0.02, -0.04);
+        g.add(microNuc);
+
+        // 2 Không bào co bóp hình sao ở hai đầu cơ thể
+        const buildContractileVacuole = (px) => {
+          const vg = new THREE.Group();
+          vg.position.set(px, 0.01, 0);
+          const core = new THREE.Mesh(
+            new THREE.SphereGeometry(0.038, 12, 12),
+            new THREE.MeshBasicMaterial({
+              color: "#f0f9ff",
+              transparent: true,
+              opacity: 0.9,
+            })
+          );
+          vg.add(core);
+          for (let k = 0; k < 6; k += 1) {
+            const ray = new THREE.Mesh(
+              new THREE.ConeGeometry(0.012, 0.055, 6),
+              new THREE.MeshBasicMaterial({
+                color: "#e0f2fe",
+                transparent: true,
+                opacity: 0.85,
+              })
+            );
+            const a = (k / 6) * Math.PI * 2;
+            ray.position.set(Math.cos(a) * 0.045, 0, Math.sin(a) * 0.045);
+            ray.rotation.z = -Math.PI / 2;
+            ray.rotation.y = -a;
+            vg.add(ray);
+          }
+          g.add(vg);
+          return vg;
+        };
+        const vacFront = buildContractileVacuole(0.2);
+        const vacBack = buildContractileVacuole(-0.2);
+
+        // Không bào tiêu hóa nhỏ
+        [
+          [0.08, -0.02, 0.06],
+          [-0.12, 0.02, -0.05],
+          [0.02, -0.03, -0.07],
+        ].forEach(([fx, fy, fz]) => {
+          const fv = new THREE.Mesh(
+            new THREE.SphereGeometry(0.022, 8, 8),
+            new THREE.MeshStandardMaterial({ color: "#38bdf8" })
+          );
+          fv.position.set(fx, fy, fz);
+          g.add(fv);
+        });
+
+        // Vành tiêm mao (cilia) mịn bao quanh thân rung theo sóng
+        const ciliaMeshes = [];
+        const ciliaMat = new THREE.MeshBasicMaterial({
+          color: "#0284c7",
+          transparent: true,
+          opacity: 0.65,
+        });
+        for (let k = 0; k < 24; k += 1) {
+          const a = (k / 24) * Math.PI * 2;
+          const cx = Math.cos(a) * 0.36;
+          const cz = Math.sin(a) * 0.165;
+          const cilium = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.004, 0.002, 0.055, 4),
+            ciliaMat
+          );
+          cilium.position.set(cx, 0, cz);
+          cilium.rotation.z = Math.PI / 2;
+          cilium.rotation.y = -a;
+          cilium.userData = { baseAngle: -a, phase: k * 0.55 };
+          g.add(cilium);
+          ciliaMeshes.push(cilium);
+        }
+
+        g.position.set(x, 0.34, z);
+        g.userData = {
+          type: "paramecium",
+          angle: ang,
+          speed: 0.68,
+          vacFront,
+          vacBack,
+          ciliaMeshes,
+        };
+        worldGroup.add(g);
+        return g;
+      };
+
+      // Tạo Trùng roi xanh (Euglena) 3D chi tiết: lục lạp, điểm mắt đỏ, roi uốn sóng nhiều đốt
+      const createEuglena = (x, z, ang) => {
+        const g = new THREE.Group();
+
+        const eugPts = [
+          new THREE.Vector2(0.0, -0.32),
+          new THREE.Vector2(0.045, -0.22),
+          new THREE.Vector2(0.095, -0.04),
+          new THREE.Vector2(0.105, 0.1),
+          new THREE.Vector2(0.075, 0.22),
+          new THREE.Vector2(0.0, 0.27),
+        ];
+        const bodyGeo = new THREE.LatheGeometry(eugPts, 20);
+        bodyGeo.rotateZ(-Math.PI / 2);
+        const body = new THREE.Mesh(
+          bodyGeo,
+          new THREE.MeshPhysicalMaterial({
+            color: "#4ade80",
+            transparent: true,
+            opacity: 0.52,
+            roughness: 0.16,
+            clearcoat: 0.85,
+          })
+        );
+        g.add(body);
+
+        // Các hạt lục lạp xanh đậm nằm bên trong thân
+        const chloroMat = new THREE.MeshStandardMaterial({
+          color: "#15803d",
+          roughness: 0.35,
+        });
+        [
+          [-0.14, 0.02, 0.02],
+          [-0.06, -0.02, -0.04],
+          [0.02, 0.03, 0.04],
+          [0.09, -0.01, -0.03],
+          [-0.02, -0.03, 0.04],
+          [0.12, 0.02, 0.03],
+        ].forEach(([cx, cy, cz]) => {
+          const ch = new THREE.Mesh(
+            new THREE.SphereGeometry(0.034, 10, 10),
+            chloroMat
+          );
+          ch.scale.set(1.4, 0.55, 0.8);
+          ch.position.set(cx, cy, cz);
+          g.add(ch);
+        });
+
+        // Nhân tế bào + Điểm mắt đỏ cảm thụ ánh sáng
+        const nuc = new THREE.Mesh(
+          new THREE.SphereGeometry(0.042, 12, 12),
+          new THREE.MeshStandardMaterial({ color: "#14532d" })
+        );
+        nuc.position.set(-0.04, 0, 0);
+        g.add(nuc);
+
+        const eye = new THREE.Mesh(
+          new THREE.SphereGeometry(0.024, 10, 10),
+          new THREE.MeshBasicMaterial({ color: "#ef4444" })
+        );
+        eye.position.set(0.18, 0.04, 0.035);
+        g.add(eye);
+
+        // Roi bơi (Flagellum) 5 đốt nối tiếp uốn hình sin tự nhiên
+        const flagSegments = [];
+        const flagMat = new THREE.MeshBasicMaterial({ color: "#14532d" });
+        let parentNode = g;
+        for (let sIdx = 0; sIdx < 5; sIdx += 1) {
+          const segPivot = new THREE.Group();
+          segPivot.position.set(sIdx === 0 ? 0.26 : 0.085, 0, 0);
+          const segMesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(
+              0.0085 - sIdx * 0.0011,
+              0.007 - sIdx * 0.001,
+              0.09,
+              6
+            ),
+            flagMat
+          );
+          segMesh.rotation.z = Math.PI / 2;
+          segMesh.position.x = 0.045;
+          segPivot.add(segMesh);
+          parentNode.add(segPivot);
+          flagSegments.push(segPivot);
+          parentNode = segPivot;
+        }
+
+        g.position.set(x, 0.48, z);
+        g.userData = {
+          type: "euglena",
+          angle: ang,
+          speed: 0.9,
+          flagSegments,
+        };
+        worldGroup.add(g);
+        return g;
+      };
+
+      swimmers.push(createParamecium(-0.62, -0.38, 0.4));
+      swimmers.push(createParamecium(0.56, 0.62, -2.2));
+      swimmers.push(createEuglena(0.15, -0.1, 1.3));
+      swimmers.push(createEuglena(-0.85, 0.45, -0.6));
+      swimmers.push(createEuglena(0.75, -0.55, 2.4));
+
+      return {
+        update(dt, elapsed) {
+          const {
+            isRunning: running,
+            pondMag: mag,
+            useCottonFibers: cotton,
+          } = liveRef.current;
+
+          cottonGroup.visible = cotton;
+          const s = mag === 400 ? 1.15 : 0.72;
+          worldGroup.scale.set(s, s, s);
+          const spdFactor = !running ? 0 : cotton ? 0.34 : 1.15;
+
+          swimmers.forEach((m, idx) => {
+            const u = m.userData;
+            if (spdFactor > 0) {
+              m.position.x += Math.cos(u.angle) * u.speed * spdFactor * dt;
+              m.position.z += Math.sin(u.angle) * u.speed * spdFactor * dt;
+              const dist = Math.hypot(m.position.x, m.position.z);
+              if (dist > 1.44 / s) {
+                u.angle =
+                  Math.atan2(-m.position.z, -m.position.x) +
+                  (Math.random() - 0.5) * 0.7;
+              }
+            }
+            m.rotation.y = -u.angle;
+            m.position.y =
+              (u.type === "paramecium" ? 0.34 : 0.48) +
+              Math.sin(elapsed * 2.8 + idx) * 0.04;
+
+            if (u.type === "paramecium") {
+              // Nhịp co bóp luân phiên của 2 không bào co bóp
+              const p1 = 0.75 + 0.35 * Math.sin(elapsed * 3.2 + idx);
+              const p2 = 0.75 + 0.35 * Math.sin(elapsed * 3.2 + idx + Math.PI);
+              u.vacFront.scale.setScalar(p1);
+              u.vacBack.scale.setScalar(p2);
+
+              if (running) {
+                u.ciliaMeshes.forEach((c) => {
+                  c.rotation.y =
+                    c.userData.baseAngle +
+                    Math.sin(elapsed * 18 + c.userData.phase) * 0.28;
+                });
+              }
+            }
+
+            if (u.flagSegments && running) {
+              u.flagSegments.forEach((seg, sIdx) => {
+                seg.rotation.y =
+                  Math.sin(elapsed * 15 - sIdx * 0.9 + idx) * 0.32;
+              });
+            }
+          });
+
+          updateLabelSprite(
+            scaleSprite,
+            `Nguyên sinh vật (${mag}x) • Thước tỉ lệ: ${mag === 400 ? "100 μm" : "250 μm"}`
+          );
+        },
+      };
+    }
+
+    // ===== TAB 2: VI KHUẨN LACTIC SỮA CHUA 3D (NHUỘM DẦU 1000x) =====
+    const bacGroup = new THREE.Group();
+    scene.add(bacGroup);
+
+    const rodMat = new THREE.MeshPhysicalMaterial({
+      color: "#1d4ed8",
+      roughness: 0.22,
+      clearcoat: 0.75,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const coccusMat = new THREE.MeshPhysicalMaterial({
+      color: "#4338ca",
+      roughness: 0.24,
+      clearcoat: 0.7,
+      transparent: true,
+      opacity: 0.92,
+    });
+
+    // 16 Trực khuẩn hình que (Lactobacillus) — đơn lẻ, xếp đôi và xếp chùm tự nhiên
+    const rodConfigs = [
+      [-0.86, -0.52, 0.4, 0.22],
+      [-0.78, -0.36, 0.52, 0.2],
+      [-0.22, -0.82, -0.6, 0.24],
+      [0.64, -0.48, 1.1, 0.23],
+      [0.74, -0.35, 1.24, 0.19],
+      [-0.98, 0.34, 0.22, 0.22],
+      [0.14, 0.24, -0.88, 0.25],
+      [0.24, 0.12, -0.82, 0.21],
+      [0.86, 0.42, 0.7, 0.22],
+      [-0.36, 0.86, -0.22, 0.24],
+      [0.44, 0.92, 0.5, 0.21],
+      [0.04, -0.22, 0.85, 0.22],
+      [-0.48, -0.24, -1.1, 0.2],
+      [0.42, -0.88, 0.15, 0.23],
+      [-0.88, -0.05, 1.4, 0.18],
+      [0.95, -0.08, -0.45, 0.21],
+    ];
+    rodConfigs.forEach(([rx, rz, ang, len]) => {
+      const rod = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.048, len, 10, 16),
+        rodMat
+      );
+      rod.rotation.z = Math.PI / 2;
+      rod.rotation.y = ang;
+      rod.position.set(rx, 0.2, rz);
+      rod.castShadow = true;
+      bacGroup.add(rod);
+    });
+
+    // 5 Chuỗi liên cầu khuẩn (Streptococcus thermophilus) uốn cong tự nhiên
+    const chainSpecs = [
+      { cx: -0.58, cz: 0.14, ang: 0.32, count: 6, curve: 0.22 },
+      { cx: 0.54, cz: 0.06, ang: -0.48, count: 5, curve: -0.24 },
+      { cx: -0.06, cz: 0.62, ang: 0.72, count: 7, curve: 0.2 },
+      { cx: 0.12, cz: -0.58, ang: -0.25, count: 5, curve: 0.26 },
+      { cx: -0.68, cz: 0.72, ang: 1.05, count: 5, curve: -0.18 },
+    ];
+    chainSpecs.forEach(({ cx, cz, ang, count, curve }) => {
+      const cg = new THREE.Group();
+      for (let k = 0; k < count; k += 1) {
+        const t = k - (count - 1) / 2;
+        const coccus = new THREE.Mesh(
+          new THREE.SphereGeometry(0.046, 16, 16),
+          coccusMat
+        );
+        coccus.position.set(t * 0.092, 0, Math.sin(t * 0.55) * curve * 0.35);
+        coccus.castShadow = true;
+        cg.add(coccus);
+      }
+      cg.position.set(cx, 0.2, cz);
+      cg.rotation.y = ang;
+      bacGroup.add(cg);
+    });
+
+    return {
+      update() {
+        const { bacteriaMag: bMag, bacteriaStained: stained } = liveRef.current;
+        const sc = bMag === 100 ? 0.32 : bMag === 400 ? 0.68 : 1.18;
+        bacGroup.scale.set(sc, sc, sc);
+        rodMat.color.set(stained ? "#1d4ed8" : "#94a3b8");
+        coccusMat.color.set(stained ? "#4338ca" : "#94a3b8");
+        rodMat.opacity = stained ? 0.92 : 0.3;
+        coccusMat.opacity = stained ? 0.92 : 0.3;
+
+        const barLbl =
+          bMag === 1000 ? "10 μm" : bMag === 400 ? "25 μm" : "100 μm";
+        updateLabelSprite(
+          scaleSprite,
+          `Vi khuẩn sữa chua (${bMag}x) • Thước tỉ lệ: ${barLbl}`
+        );
+      },
+    };
+  }, []);
 
   const handleReset = () => {
+    setIsRunning(true);
     setPondMag(400);
     setUseCottonFibers(true);
     setBacteriaMag(1000);
     setBacteriaStained(true);
-    setIsRunning(true);
   };
 
   const handleRecord = () => {
@@ -268,10 +533,12 @@ export default function Khtn6ViKhuanNguyenSinhSim({ experiment }) {
       setRecords((prev) => [
         {
           id: Date.now(),
-          sample: "Giọt nước tầng mặt ao hồ",
+          sample: "Giọt nước ao hồ (Nguyên sinh vật sống 3D)",
           mag: `${pondMag}x`,
-          sizeRange: "50 – 250 μm (Nhân thực đơn bào)",
-          observation: "Trùng giày bơi bằng lông bơi; trùng roi xanh bơi bằng roi",
+          size: "30 – 300 μm (Nhân thực đơn bào)",
+          note: useCottonFibers
+            ? "Có sợi bông hãm tốc độ bơi — thấy rõ trùng giày & trùng roi"
+            : "Bơi nhanh, khó giữ trong thị trường",
         },
         ...prev,
       ]);
@@ -279,15 +546,14 @@ export default function Khtn6ViKhuanNguyenSinhSim({ experiment }) {
       setRecords((prev) => [
         {
           id: Date.now(),
-          sample: "Tiêu bản sữa chua pha loãng",
+          sample: "Tiêu bản cố định sữa chua (Vi khuẩn lactic 3D)",
           mag: `${bacteriaMag}x`,
-          sizeRange: "1 – 5 μm (Nhân sơ)",
-          observation:
-            bacteriaMag === 100
-              ? "Quá nhỏ ở 100x, chưa phân biệt rõ hình dạng"
-              : !bacteriaStained
-                ? "Chưa nhuộm màu nên khó phân biệt với nền"
-                : "Thấy rõ trực khuẩn hình que & chuỗi cầu khuẩn (không thấy cấu trúc nội bào)",
+          size: "1 – 5 μm (Nhân sơ)",
+          note: !bacteriaStained
+            ? "Chưa nhuộm màu nên gần như trong suốt"
+            : bacteriaMag === 100
+              ? "100x quá nhỏ, không phân biệt được hình dạng"
+              : "Thấy hình que (Lactobacillus) & chuỗi cầu (Streptococcus)",
         },
         ...prev,
       ]);
@@ -297,8 +563,8 @@ export default function Khtn6ViKhuanNguyenSinhSim({ experiment }) {
   return (
     <SimulationShell
       title={experiment.title}
-      subtitle="So sánh kích thước, phương thức quan sát giữa nguyên sinh vật sống trong nước ao hồ và vi khuẩn lactic trên tiêu bản nhuộm."
-      badge="KHTN 6 • Vi sinh vật"
+      subtitle="Phòng vi sinh vật 3D: xoay 360° quan sát trùng giày, trùng roi bơi trong giọt nước và đối chiếu kích thước vi khuẩn lactic sữa chua."
+      badge="KHTN 6 • Vi sinh vật 3D"
       activities={experiment.activities}
       activeActivityId={activityId}
       onActivityChange={setActivityId}
@@ -316,7 +582,7 @@ export default function Khtn6ViKhuanNguyenSinhSim({ experiment }) {
           <>
             <div>
               <label className="block text-xs font-bold text-text-primary">
-                Độ phóng đại quan sát nước ao hồ
+                Chọn độ phóng đại kính hiển vi
               </label>
               <div className="mt-1.5 grid grid-cols-2 gap-2">
                 {[100, 400].map((m) => (
@@ -343,32 +609,28 @@ export default function Khtn6ViKhuanNguyenSinhSim({ experiment }) {
                 onChange={(e) => setUseCottonFibers(e.target.checked)}
                 className="accent-primary"
               />
-              Đặt vài sợi bông mỏng hãm tốc độ bơi của nguyên sinh vật
+              Đặt vài sợi bông mỏng để hãm tốc độ bơi
             </label>
           </>
         ) : (
           <>
             <div>
               <label className="block text-xs font-bold text-text-primary">
-                Độ phóng đại quan sát vi khuẩn sữa chua
+                Độ phóng đại quan sát vi khuẩn
               </label>
               <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-                {[
-                  { m: 100, lbl: "100x" },
-                  { m: 400, lbl: "400x" },
-                  { m: 1000, lbl: "1000x (Dầu)" },
-                ].map((item) => (
+                {[100, 400, 1000].map((m) => (
                   <button
-                    key={item.m}
+                    key={m}
                     type="button"
-                    onClick={() => setBacteriaMag(item.m)}
+                    onClick={() => setBacteriaMag(m)}
                     className={`cursor-pointer rounded-xl border py-2 text-xs font-bold ${
-                      bacteriaMag === item.m
+                      bacteriaMag === m
                         ? "border-primary bg-primary text-white"
                         : "border-border bg-background text-text-secondary"
                     }`}
                   >
-                    {item.lbl}
+                    {m === 1000 ? "1000x (dầu)" : `${m}x`}
                   </button>
                 ))}
               </div>
@@ -381,7 +643,7 @@ export default function Khtn6ViKhuanNguyenSinhSim({ experiment }) {
                 onChange={(e) => setBacteriaStained(e.target.checked)}
                 className="accent-primary"
               />
-              Nhuộm cố định bằng dung dịch xanh methylene
+              Nhuộm tiêu bản bằng dung dịch xanh methylene
             </label>
           </>
         )
@@ -390,62 +652,71 @@ export default function Khtn6ViKhuanNguyenSinhSim({ experiment }) {
         activityId === "quan-sat-nguyen-sinh-vat" ? (
           <MetricGrid columns={3}>
             <MetricCard
-              label="Đối tượng"
+              label="Đối tượng quan sát"
               value="Trùng giày & Trùng roi"
-              subtext="Sinh vật nhân thực đơn bào"
+              subtext="Nguyên sinh vật (Nhân thực)"
               tone="primary"
             />
             <MetricCard
-              label="Kích thước điển hình"
-              value="50 – 250 μm"
+              label="Kích thước đặc trưng"
+              value="30 – 300"
+              unit="μm"
               subtext="Lớn gấp ~50 lần vi khuẩn"
               tone="sky"
             />
             <MetricCard
-              label="Cơ quan di chuyển"
-              value="Lông bơi / Roi bơi"
+              label="Trạng thái mẫu"
+              value={isRunning ? "Sống, đang bơi" : "Đang tạm dừng"}
+              subtext={useCottonFibers ? "Đã đặt sợi bông" : "Bơi tự do rất nhanh"}
               tone="orange"
             />
           </MetricGrid>
         ) : (
           <MetricGrid columns={3}>
             <MetricCard
-              label="Đối tượng"
-              value="Vi khuẩn Lactic"
-              subtext="Tế bào nhân sơ có lợi"
-              tone="primary"
-            />
-            <MetricCard
-              label="Kích thước điển hình"
-              value="1 – 5 μm"
-              subtext="Rất nhỏ, cần nhuộm & phóng đại lớn"
-              tone="orange"
-            />
-            <MetricCard
-              label="Giới hạn kính quang học"
-              value={bacteriaMag >= 400 ? "Chỉ thấy hình dạng" : "Quá nhỏ ở 100x"}
-              subtext="Không thấy rõ cấu trúc bên trong"
+              label="Vi khuẩn sữa chua"
+              value="Trực khuẩn & Cầu khuẩn"
+              subtext="Lactobacillus & Streptococcus"
               tone="violet"
+            />
+            <MetricCard
+              label="Kích thước đặc trưng"
+              value="1 – 5"
+              unit="μm"
+              subtext="Nhân sơ — cực nhỏ"
+              tone="sky"
+            />
+            <MetricCard
+              label="Mức độ quan sát"
+              value={
+                !bacteriaStained
+                  ? "Khó thấy (chưa nhuộm)"
+                  : bacteriaMag === 100
+                    ? "Quá nhỏ (100x)"
+                    : "Thấy hình dạng ngoài"
+              }
+              subtext="KHV quang học không thấy nội bào"
+              tone={bacteriaMag >= 400 && bacteriaStained ? "primary" : "orange"}
             />
           </MetricGrid>
         )
       }
       bottomPanel={
         <div className="space-y-4">
-          {activityId === "quan-sat-vi-khuan" && bacteriaMag === 100 && (
+          {activityId === "quan-sat-vi-khuan" && (
             <SafetyBanner
               variant="info"
-              title="Độ phóng đại 100x chưa đủ để nhận diện hình dạng vi khuẩn"
-              message="Vi khuẩn chỉ dài khoảng 1–5 μm nên ở 100x chỉ trông như những chấm li ti. Hãy chuyển sang 400x hoặc chế độ vật kính dầu 1000x kết hợp nhuộm xanh methylene."
+              title="Giới hạn phân giải của kính hiển vi quang học phổ thông"
+              message="Vi khuẩn chỉ lớn khoảng 1–5 μm. Kính hiển vi quang học trường THCS (400x) hay vật kính dầu 1000x chỉ giúp nhận diện hình dạng bên ngoài (hình que, hình cầu) sau khi cố định và nhuộm màu, không thể quan sát rõ cấu trúc bên trong tế bào vi khuẩn."
             />
           )}
 
           <MeasurementTable
             columns={[
-              { key: "sample", label: "Mẫu tiêu bản" },
+              { key: "sample", label: "Mẫu quan sát" },
               { key: "mag", label: "Phóng đại", align: "center" },
-              { key: "sizeRange", label: "Cỡ kích thước" },
-              { key: "observation", label: "Kết quả quan sát" },
+              { key: "size", label: "Kích thước" },
+              { key: "note", label: "Nhận xét" },
             ]}
             rows={records}
             onRemoveRow={(id) =>
@@ -456,19 +727,13 @@ export default function Khtn6ViKhuanNguyenSinhSim({ experiment }) {
         </div>
       }
     >
-      <div className="flex flex-col items-center justify-center py-1">
-        <canvas
-          ref={canvasRef}
-          width={250}
-          height={250}
-          className="rounded-full"
-        />
-        <p className="mt-2 text-xs text-text-muted">
-          {activityId === "quan-sat-nguyen-sinh-vat"
-            ? "Trùng giày (xanh dương, có lông bơi) & Trùng roi xanh (xanh lục, có điểm mắt đỏ)"
-            : "Trực khuẩn hình que (Lactobacillus) & chuỗi cầu khuẩn (Streptococcus thermophilus)"}
-        </p>
-      </div>
+      <ThreeStage
+        sceneKey={activityId}
+        height={340}
+        cameraPosition={[0, 2.9, 2.8]}
+        cameraTarget={[0, 0.24, 0]}
+        onSetup={setupThreeScene}
+      />
     </SimulationShell>
   );
 }

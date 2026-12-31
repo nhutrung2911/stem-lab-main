@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   MeasurementTable,
   MetricCard,
@@ -8,6 +14,9 @@ import {
   ParamSlider,
   SafetyBanner,
   SimulationShell,
+  ThreeStage,
+  createLabelSprite,
+  updateLabelSprite,
 } from "@/components/simulations/common";
 
 const LENGTH_SAMPLES = [
@@ -37,6 +46,79 @@ const WATER_SAMPLES = [
   { id: "hot", name: "Nước đun nóng", tempC: 76, color: "#fca5a5" },
 ];
 
+function createHorizontalRulerTexture(THREE) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 192;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#fef9c3";
+  ctx.fillRect(0, 0, 1024, 192);
+  ctx.strokeStyle = "#ca8a04";
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 1016, 184);
+
+  // 0..20 cm trải từ x=40 đến x=984 (1 cm = 47.2 px)
+  for (let mm = 0; mm <= 200; mm += 1) {
+    const x = 40 + (mm / 200) * 944;
+    const isCm = mm % 10 === 0;
+    const isHalf = mm % 5 === 0;
+    const h = isCm ? 72 : isHalf ? 48 : 28;
+    ctx.strokeStyle = "#713f12";
+    ctx.lineWidth = isCm ? 4 : 2;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+
+    if (isCm && mm % 20 === 0) {
+      ctx.fillStyle = "#713f12";
+      ctx.font = "bold 34px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${mm / 10}`, x, 118);
+    }
+  }
+  ctx.fillStyle = "#854d0e";
+  ctx.font = "bold 26px system-ui, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText("cm (ĐCNN: 1 mm)", 980, 165);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createLcdTexture(THREE) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 160;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return { canvas, tex };
+}
+
+function drawLcd(canvas, tex, text, subText, accent = "#22c55e") {
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#334155";
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+
+  ctx.fillStyle = accent;
+  ctx.font = "bold 66px monospace";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, canvas.width - 28, 72);
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "bold 24px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(subText, 24, 132);
+
+  tex.needsUpdate = true;
+}
+
 export default function Khtn6PhepDoSim({ experiment }) {
   const [activityId, setActivityId] = useState("do-chieu-dai");
   const [records, setRecords] = useState([]);
@@ -63,7 +145,7 @@ export default function Khtn6PhepDoSim({ experiment }) {
 
   // Tab 4: Nhiệt độ
   const [waterId, setWaterId] = useState("warm");
-  const [thermometerType, setThermometerType] = useState("lab"); // "lab" | "medical"
+  const [thermometerType, setThermometerType] = useState("lab");
   const [touchesBottom, setTouchesBottom] = useState(false);
 
   const lengthSample =
@@ -78,9 +160,7 @@ export default function Khtn6PhepDoSim({ experiment }) {
   const rawScaleG =
     (isTared ? 0 : trayTareG) + (onScale ? massSample.massG : 0);
   const displayedMass =
-    massUnit === "kg"
-      ? (rawScaleG / 1000).toFixed(4)
-      : rawScaleG.toFixed(1);
+    massUnit === "kg" ? (rawScaleG / 1000).toFixed(4) : rawScaleG.toFixed(1);
 
   const expectedRollTime = Number((3.6 / Math.sqrt(slopeDeg / 10)).toFixed(2));
   const ballProgress = Math.min(1, swElapsed / expectedRollTime);
@@ -122,6 +202,474 @@ export default function Khtn6PhepDoSim({ experiment }) {
     : isMedicalUnderRange
       ? 35.0
       : waterSample.tempC + bottomHeatBias;
+
+  const liveSnapshot = {
+    activityId,
+    lengthSample,
+    rulerOffsetCm,
+    eyeMode,
+    readLengthCm,
+    massSample,
+    isTared,
+    onScale,
+    displayedMass,
+    massUnit,
+    slopeDeg,
+    swElapsed,
+    ballProgress,
+    waterSample,
+    thermometerType,
+    touchesBottom,
+    isMedicalOverheat,
+    measuredTempC,
+  };
+  const liveRef = useRef(liveSnapshot);
+  useLayoutEffect(() => {
+    liveRef.current = liveSnapshot;
+  });
+
+  const setupThreeScene = useCallback(({ THREE, scene, sceneKey }) => {
+    const mode = sceneKey || liveRef.current.activityId || "do-chieu-dai";
+
+    // ===== 1. ĐO CHIỀU DÀI 3D =====
+    if (mode === "do-chieu-dai") {
+      // 1 cm = 0.2 đơn vị 3D (20 cm = 4.0 đơn vị, vạch 0 tại x = -2.0)
+      const cmToW = 0.2;
+      const rulerTex = createHorizontalRulerTexture(THREE);
+      const rulerBody = new THREE.Mesh(
+        new THREE.BoxGeometry(4.32, 0.08, 0.72),
+        [
+          new THREE.MeshStandardMaterial({ color: "#fde047", roughness: 0.5 }),
+          new THREE.MeshStandardMaterial({ color: "#fde047", roughness: 0.5 }),
+          new THREE.MeshStandardMaterial({ map: rulerTex, roughness: 0.4 }),
+          new THREE.MeshStandardMaterial({ color: "#fef08a", roughness: 0.5 }),
+          new THREE.MeshStandardMaterial({ color: "#fde047", roughness: 0.5 }),
+          new THREE.MeshStandardMaterial({ color: "#fde047", roughness: 0.5 }),
+        ]
+      );
+      rulerBody.position.set(0, 0.04, 0.35);
+      rulerBody.castShadow = true;
+      rulerBody.receiveShadow = true;
+      scene.add(rulerBody);
+
+      // Vật mẫu 3D đặt song song mép thước (đầu trái tại x = -2.0)
+      const objGroup = new THREE.Group();
+      const objMat = new THREE.MeshStandardMaterial({
+        color: "#f59e0b",
+        roughness: 0.45,
+        metalness: 0.15,
+      });
+      const objBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, 1, 20),
+        objMat
+      );
+      objBody.rotation.z = Math.PI / 2;
+      objBody.castShadow = true;
+      objGroup.add(objBody);
+
+      const tipCone = new THREE.Mesh(
+        new THREE.ConeGeometry(0.14, 0.28, 20),
+        new THREE.MeshStandardMaterial({ color: "#334155", roughness: 0.4 })
+      );
+      tipCone.rotation.z = -Math.PI / 2;
+      objGroup.add(tipCone);
+      scene.add(objGroup);
+
+      // Tia ngắm từ mắt xuống đầu phải vật (hiển thị sai số thị sai 3D)
+      const eyeSphere = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12, 16, 16),
+        new THREE.MeshStandardMaterial({ color: "#0284c7", roughness: 0.25 })
+      );
+      scene.add(eyeSphere);
+
+      const sightLineMat = new THREE.LineBasicMaterial({ color: "#16a34a" });
+      const sightLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(0, 1.5, 0),
+          new THREE.Vector3(0, 0.1, 0),
+        ]),
+        sightLineMat
+      );
+      scene.add(sightLine);
+
+      const readSprite = createLabelSprite("14.5 cm", {
+        bg: "rgba(22, 101, 52, 0.92)",
+        scale: 0.36,
+      });
+      scene.add(readSprite);
+
+      return {
+        update() {
+          const {
+            lengthSample: sample,
+            rulerOffsetCm: offsetCm,
+            eyeMode: eye,
+            readLengthCm: readCm,
+          } = liveRef.current;
+
+          rulerBody.position.x = offsetCm * cmToW;
+
+          const lenW = sample.trueCm * cmToW;
+          objMat.color.set(sample.color);
+          const isPencil = sample.id === "pencil";
+          tipCone.visible = isPencil;
+
+          const bodyLen = isPencil ? Math.max(0.2, lenW - 0.28) : lenW;
+          objBody.scale.set(1, bodyLen, 1);
+          objBody.position.set(-2.0 + bodyLen / 2, 0.16, -0.22);
+          tipCone.position.set(-2.0 + bodyLen + 0.14, 0.16, -0.22);
+
+          const rightTipX = -2.0 + lenW;
+          const eyeShiftX = eye === "left" ? -0.65 : eye === "right" ? 0.65 : 0;
+          const readX = -2.0 + (readCm + offsetCm) * cmToW;
+          eyeSphere.position.set(rightTipX + eyeShiftX, 1.48, -0.05);
+
+          const pts = [
+            new THREE.Vector3(rightTipX + eyeShiftX, 1.48, -0.05),
+            new THREE.Vector3(readX, 0.09, 0.02),
+          ];
+          sightLine.geometry.dispose();
+          sightLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+
+          const isPerfect = offsetCm === 0 && eye === "straight";
+          sightLineMat.color.set(isPerfect ? "#16a34a" : "#ea580c");
+
+          readSprite.position.set(rightTipX + eyeShiftX * 0.5, 1.85, 0);
+          updateLabelSprite(readSprite, `Đọc: ${readCm.toFixed(1)} cm`, {
+            bg: isPerfect
+              ? "rgba(21, 128, 61, 0.92)"
+              : "rgba(194, 65, 12, 0.92)",
+          });
+        },
+      };
+    }
+
+    // ===== 2. ĐO KHỐI LƯỢNG 3D (CÂN ĐIỆN TỬ) =====
+    if (mode === "do-khoi-luong") {
+      // Thân cân điện tử 3D
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(2.3, 0.42, 2.0),
+        new THREE.MeshStandardMaterial({
+          color: "#e2e8f0",
+          roughness: 0.35,
+          metalness: 0.15,
+        })
+      );
+      body.position.set(0, 0.21, 0);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      scene.add(body);
+
+      // Màn hình LCD nghiêng phía trước cân
+      const { canvas: lcdCanvas, tex: lcdTex } = createLcdTexture(THREE);
+      const lcdScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.5, 0.44),
+        new THREE.MeshBasicMaterial({ map: lcdTex })
+      );
+      lcdScreen.position.set(0, 0.24, 1.015);
+      scene.add(lcdScreen);
+
+      // Đĩa cân inox
+      const pan = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.86, 0.82, 0.08, 36),
+        new THREE.MeshStandardMaterial({
+          color: "#cbd5e1",
+          metalness: 0.85,
+          roughness: 0.18,
+        })
+      );
+      pan.position.set(0, 0.48, -0.05);
+      pan.castShadow = true;
+      pan.receiveShadow = true;
+      scene.add(pan);
+
+      // Khay đựng bì (15 g)
+      const tray = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.68, 0.58, 0.16, 32, 1, true),
+        new THREE.MeshPhysicalMaterial({
+          color: "#bae6fd",
+          transparent: true,
+          opacity: 0.65,
+          side: THREE.DoubleSide,
+          roughness: 0.15,
+        })
+      );
+      tray.position.set(0, 0.6, -0.05);
+      scene.add(tray);
+
+      // Vật mẫu 3D đặt trên đĩa cân
+      const sampleMat = new THREE.MeshStandardMaterial({
+        color: "#dc2626",
+        roughness: 0.35,
+        metalness: 0.25,
+      });
+      const sampleMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.36, 28, 28),
+        sampleMat
+      );
+      sampleMesh.castShadow = true;
+      scene.add(sampleMesh);
+
+      const sampleLabel = createLabelSprite("Quả táo tươi", {
+        bg: "rgba(15, 23, 42, 0.86)",
+        scale: 0.34,
+      });
+      scene.add(sampleLabel);
+
+      let lastLcdKey = "";
+      let animY = 0.9;
+
+      return {
+        update(dt) {
+          const {
+            massSample: s,
+            isTared: tared,
+            onScale: placed,
+            displayedMass: valStr,
+            massUnit: unit,
+          } = liveRef.current;
+
+          sampleMat.color.set(s.color);
+          sampleMat.metalness = s.id === "w100" ? 0.82 : 0.12;
+          const sc = 0.78 + (s.massG / 200) * 0.42;
+          sampleMesh.scale.set(
+            sc,
+            s.id === "w100" ? sc * 1.15 : sc * 0.9,
+            sc
+          );
+
+          const targetY = placed ? 0.54 + 0.32 * sc : 1.75;
+          animY += (targetY - animY) * Math.min(1, dt * 10);
+          sampleMesh.position.set(0, animY, -0.05);
+          sampleMesh.visible = true;
+
+          sampleLabel.position.set(0, animY + 0.52, -0.05);
+          updateLabelSprite(
+            sampleLabel,
+            placed ? `${s.name} (${s.massG} g)` : `${s.name} (Đã nhấc ra)`
+          );
+
+          const lcdKey = `${valStr}|${unit}|${tared}`;
+          if (lcdKey !== lastLcdKey) {
+            lastLcdKey = lcdKey;
+            drawLcd(
+              lcdCanvas,
+              lcdTex,
+              `${valStr} ${unit}`,
+              tared ? "TARE: 0.0 g (CHUẨN)" : "CHƯA TRỪ BÌ (+15 g)",
+              tared ? "#4ade80" : "#fbbf24"
+            );
+          }
+        },
+      };
+    }
+
+    // ===== 3. ĐO THỜI GIAN 3D (MÁNG NGHIÊNG + BI THÉP + ĐỒNG HỒ BẤM GIÂY) =====
+    if (mode === "do-thoi-gian") {
+      const rampGroup = new THREE.Group();
+      scene.add(rampGroup);
+
+      const railMat = new THREE.MeshStandardMaterial({
+        color: "#64748b",
+        metalness: 0.7,
+        roughness: 0.3,
+      });
+      const rampBed = new THREE.Mesh(
+        new THREE.BoxGeometry(3.6, 0.1, 0.72),
+        new THREE.MeshStandardMaterial({ color: "#cbd5e1", roughness: 0.35 })
+      );
+      rampBed.receiveShadow = true;
+      rampGroup.add(rampBed);
+
+      const railL = new THREE.Mesh(
+        new THREE.BoxGeometry(3.6, 0.18, 0.06),
+        railMat
+      );
+      railL.position.set(0, 0.09, -0.33);
+      rampGroup.add(railL);
+
+      const railR = new THREE.Mesh(
+        new THREE.BoxGeometry(3.6, 0.18, 0.06),
+        railMat
+      );
+      railR.position.set(0, 0.09, 0.33);
+      rampGroup.add(railR);
+
+      // Vạch xuất phát & vạch đích
+      const finishFlag = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 0.45, 0.72),
+        new THREE.MeshStandardMaterial({
+          color: "#ef4444",
+          transparent: true,
+          opacity: 0.45,
+        })
+      );
+      finishFlag.position.set(1.68, 0.25, 0);
+      rampGroup.add(finishFlag);
+
+      // Viên bi thép 3D lăn trên máng
+      const ball = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 28, 28),
+        new THREE.MeshStandardMaterial({
+          color: "#f97316",
+          metalness: 0.65,
+          roughness: 0.22,
+        })
+      );
+      ball.castShadow = true;
+      rampGroup.add(ball);
+
+      // Đồng hồ bấm giây kỹ thuật số 3D đặt cạnh máng
+      const swSprite = createLabelSprite("⏱ 00.00 s", {
+        bg: "rgba(15, 23, 42, 0.94)",
+        color: "#4ade80",
+        scale: 0.46,
+      });
+      swSprite.position.set(0, 2.25, 0);
+      scene.add(swSprite);
+
+      return {
+        update() {
+          const {
+            slopeDeg: deg,
+            swElapsed: elapsedSec,
+            ballProgress: prog,
+          } = liveRef.current;
+
+          const rad = (deg * Math.PI) / 180;
+          rampGroup.rotation.z = -rad;
+          rampGroup.position.set(0, 0.15 + Math.sin(rad) * 1.8, 0);
+
+          const localX = -1.62 + prog * 3.24;
+          ball.position.set(localX, 0.23, 0);
+          ball.rotation.z = -prog * Math.PI * 10;
+
+          updateLabelSprite(swSprite, `⏱ ${elapsedSec.toFixed(2)} s`, {
+            color: prog >= 1 ? "#fbbf24" : "#4ade80",
+          });
+        },
+      };
+    }
+
+    // ===== 4. ĐO NHIỆT ĐỘ 3D (CỐC NƯỚC + NHIỆT KẾ RƯỢU / Y TẾ) =====
+    const beakerGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.75, 0.72, 1.48, 36, 1, true),
+      new THREE.MeshPhysicalMaterial({
+        color: "#e0f2fe",
+        transparent: true,
+        opacity: 0.35,
+        roughness: 0.08,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    beakerGlass.position.set(0, 0.76, 0);
+    scene.add(beakerGlass);
+
+    const waterMat = new THREE.MeshPhysicalMaterial({
+      color: "#fde68a",
+      transparent: true,
+      opacity: 0.65,
+      roughness: 0.12,
+    });
+    const waterCyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.7, 0.68, 1.02, 32),
+      waterMat
+    );
+    waterCyl.position.set(0, 0.53, 0);
+    scene.add(waterCyl);
+
+    // Nhiệt kế 3D cắm thẳng đứng trong cốc
+    const thermoGroup = new THREE.Group();
+    const thermoStem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 2.25, 20),
+      new THREE.MeshPhysicalMaterial({
+        color: "#ffffff",
+        transparent: true,
+        opacity: 0.58,
+        roughness: 0.1,
+      })
+    );
+    thermoStem.position.y = 1.2;
+    thermoGroup.add(thermoStem);
+
+    const bulbMat = new THREE.MeshStandardMaterial({
+      color: "#dc2626",
+      roughness: 0.2,
+    });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 20), bulbMat);
+    bulb.position.y = 0.08;
+    thermoGroup.add(bulb);
+
+    // Chỗ thắt đặc trưng của nhiệt kế y tế
+    const constriction = new THREE.Mesh(
+      new THREE.TorusGeometry(0.055, 0.018, 10, 20),
+      new THREE.MeshStandardMaterial({ color: "#f59e0b", metalness: 0.6 })
+    );
+    constriction.rotation.x = Math.PI / 2;
+    constriction.position.y = 0.25;
+    thermoGroup.add(constriction);
+
+    const redColMat = new THREE.MeshBasicMaterial({ color: "#dc2626" });
+    const redCol = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.025, 1, 14),
+      redColMat
+    );
+    thermoGroup.add(redCol);
+    scene.add(thermoGroup);
+
+    const tempSprite = createLabelSprite("38.0 °C", {
+      bg: "rgba(3, 105, 161, 0.92)",
+      scale: 0.38,
+    });
+    tempSprite.position.set(0, 2.75, 0);
+    scene.add(tempSprite);
+
+    return {
+      update(_, elapsed) {
+        const {
+          waterSample: w,
+          thermometerType: tType,
+          touchesBottom: bottom,
+          isMedicalOverheat: broken,
+          measuredTempC: tVal,
+        } = liveRef.current;
+
+        waterMat.color.set(w.color);
+        thermoGroup.position.set(0, bottom ? 0.04 : 0.34, 0);
+        constriction.visible = tType === "medical";
+
+        if (broken) {
+          const flash = Math.sin(elapsed * 18) > 0;
+          bulbMat.color.set(flash ? "#ef4444" : "#991b1b");
+          redCol.scale.set(1, 1.9, 1);
+          redCol.position.y = 0.16 + 0.95;
+          updateLabelSprite(tempSprite, "⚠ VỠ BẦU (> 42 °C)!", {
+            bg: "rgba(190, 18, 60, 0.95)",
+          });
+        } else {
+          bulbMat.color.set(tType === "medical" ? "#64748b" : "#dc2626");
+          redColMat.color.set(tType === "medical" ? "#475569" : "#dc2626");
+          const norm =
+            tType === "medical"
+              ? Math.max(0.08, Math.min(1, ((tVal ?? 35) - 35) / 7))
+              : Math.max(0.08, Math.min(1, ((tVal ?? 0) + 10) / 120));
+          const colH = 0.25 + norm * 1.65;
+          redCol.scale.set(1, colH, 1);
+          redCol.position.y = 0.14 + colH / 2;
+          updateLabelSprite(
+            tempSprite,
+            `${(tVal ?? 35).toFixed(1)} °C (${tType === "lab" ? "PTN" : "Y tế"})`,
+            {
+              bg: bottom
+                ? "rgba(194, 65, 12, 0.92)"
+                : "rgba(3, 105, 161, 0.92)",
+            }
+          );
+        }
+      },
+    };
+  }, []);
 
   const handleReset = () => {
     setRulerOffsetCm(0);
@@ -192,11 +740,20 @@ export default function Khtn6PhepDoSim({ experiment }) {
     setRecords((prev) => [row, ...prev]);
   };
 
+  const camPreset =
+    activityId === "do-chieu-dai"
+      ? { pos: [0, 2.55, 3.45], target: [0, 0.35, 0] }
+      : activityId === "do-khoi-luong"
+        ? { pos: [0.35, 1.85, 3.6], target: [0, 0.55, 0] }
+        : activityId === "do-thoi-gian"
+          ? { pos: [0, 2.1, 4.4], target: [0, 0.85, 0] }
+          : { pos: [0.4, 2.0, 3.7], target: [0, 1.15, 0] };
+
   return (
     <SimulationShell
       title={experiment.title}
-      subtitle="Thực hành chọn đúng giới hạn đo (GHĐ), độ chia nhỏ nhất (ĐCNN) và thao tác chuẩn cho 4 phép đo cơ bản."
-      badge="KHTN 6 • Thực hành đo"
+      subtitle="Phòng thực hành đo lường 3D: xoay góc nhìn 360° kiểm tra đặt thước, trừ bì cân điện tử, bấm giờ bi lăn và chọn nhiệt kế an toàn."
+      badge="KHTN 6 • Phép đo 3D"
       activities={experiment.activities}
       activeActivityId={activityId}
       onActivityChange={setActivityId}
@@ -323,7 +880,7 @@ export default function Khtn6PhepDoSim({ experiment }) {
         ) : activityId === "do-thoi-gian" ? (
           <>
             <ParamSlider
-              label="Góc nghiêng máng lăn"
+              label="Góc nghiêng máng lăn 3D"
               symbol="α"
               value={slopeDeg}
               min={10}
@@ -505,9 +1062,7 @@ export default function Khtn6PhepDoSim({ experiment }) {
             <MetricCard
               label="Thời gian bi chạm đích"
               symbol="t_thực"
-              value={
-                ballFinishedAt !== null ? ballFinishedAt.toFixed(2) : "—"
-              }
+              value={ballFinishedAt !== null ? ballFinishedAt.toFixed(2) : "—"}
               unit={ballFinishedAt !== null ? "s" : ""}
               tone="sky"
             />
@@ -520,45 +1075,46 @@ export default function Khtn6PhepDoSim({ experiment }) {
                   : "—"
               }
               unit={!swRunning && ballFinishedAt !== null ? "s" : ""}
-              tone="violet"
+              tone="orange"
             />
           </MetricGrid>
         ) : (
           <MetricGrid columns={3}>
             <MetricCard
-              label="Thang đo nhiệt kế"
-              value={
-                thermometerType === "lab"
-                  ? "-10 → 110 °C"
-                  : "35 → 42 °C"
-              }
-              subtext={
-                thermometerType === "lab"
-                  ? "ĐCNN: 1 °C (Phòng thí nghiệm)"
-                  : "ĐCNN: 0,1 °C (Đo thân nhiệt)"
-              }
-              tone="sky"
-            />
-            <MetricCard
-              label="Nhiệt độ đọc được (Celsius)"
+              label="Nhiệt độ đo được"
               symbol="t"
               value={
-                measuredTempC === null ? "LỖI" : measuredTempC.toFixed(1)
+                measuredTempC === null ? "Vỡ bầu" : measuredTempC.toFixed(1)
               }
               unit={measuredTempC === null ? "" : "°C"}
+              subtext={
+                measuredTempC !== null
+                  ? `= ${(measuredTempC + 273.15).toFixed(1)} K (SI)`
+                  : "Vượt quá GHĐ 42 °C"
+              }
               tone={isMedicalOverheat ? "rose" : "primary"}
             />
             <MetricCard
-              label="Đổi sang đơn vị SI (Kelvin)"
-              symbol="T"
+              label="Loại nhiệt kế đang dùng"
+              value={thermometerType === "lab" ? "PTN (-10..110 °C)" : "Y tế (35..42 °C)"}
+              tone="sky"
+            />
+            <MetricCard
+              label="Nhận xét thao tác"
               value={
-                measuredTempC === null
-                  ? "—"
-                  : (measuredTempC + 273.15).toFixed(2)
+                isMedicalOverheat
+                  ? "Nguy hiểm!"
+                  : isMedicalUnderRange
+                    ? "Dưới GHĐ 35 °C"
+                    : touchesBottom
+                      ? "Chạm đáy (+3 °C)"
+                      : "Đúng kỹ thuật"
               }
-              unit={measuredTempC === null ? "" : "K"}
-              subtext="T(K) = t(°C) + 273,15"
-              tone="violet"
+              tone={
+                isMedicalOverheat || isMedicalUnderRange || touchesBottom
+                  ? "rose"
+                  : "primary"
+              }
             />
           </MetricGrid>
         )
@@ -566,11 +1122,11 @@ export default function Khtn6PhepDoSim({ experiment }) {
       bottomPanel={
         <MeasurementTable
           columns={[
-            { key: "type", label: "Đại lượng" },
-            { key: "target", label: "Đối tượng đo" },
+            { key: "type", label: "Phép đo" },
+            { key: "target", label: "Đối tượng" },
             { key: "tool", label: "Dụng cụ" },
-            { key: "result", label: "Kết quả đo", align: "right" },
-            { key: "note", label: "Nhận xét thao tác" },
+            { key: "result", label: "Kết quả", align: "right" },
+            { key: "note", label: "Đánh giá" },
           ]}
           rows={records}
           onRemoveRow={(id) =>
@@ -580,433 +1136,23 @@ export default function Khtn6PhepDoSim({ experiment }) {
         />
       }
     >
-      {/* ===== SÂN KHẤU TRỰC QUAN ===== */}
-      {activityId === "do-chieu-dai" && (
-        <div className="space-y-3">
-          <svg
-            viewBox="0 0 560 200"
-            className="h-52 w-full rounded-xl bg-linear-to-b from-sky-50/70 to-background"
-            role="img"
-            aria-label="Mô phỏng đo chiều dài bằng thước kẻ"
-          >
-            {/* Vật mẫu cố định tại x = 70 (1 cm = 22 px) */}
-            <rect
-              x={70}
-              y={78}
-              width={lengthSample.trueCm * 22}
-              height={22}
-              rx={4}
-              fill={lengthSample.color}
-            />
-            <text
-              x={70 + (lengthSample.trueCm * 22) / 2}
-              y={93}
-              textAnchor="middle"
-              fill="#ffffff"
-              fontSize="11"
-              fontWeight="700"
-            >
-              {lengthSample.name}
-            </text>
-
-            {/* Thước kẻ dịch chuyển theo rulerOffsetCm */}
-            <g transform={`translate(${rulerOffsetCm * 22}, 0)`}>
-              <rect
-                x={56}
-                y={108}
-                width={468}
-                height={46}
-                rx={6}
-                fill="#fef9c3"
-                stroke="#ca8a04"
-                strokeWidth="2"
-              />
-              {Array.from({ length: 21 }).map((_, cm) => {
-                const x = 70 + cm * 22;
-                return (
-                  <g key={cm}>
-                    <line
-                      x1={x}
-                      y1={108}
-                      x2={x}
-                      y2={126}
-                      stroke="#854d0e"
-                      strokeWidth="1.6"
-                    />
-                    <text
-                      x={x}
-                      y={142}
-                      textAnchor="middle"
-                      fill="#713f12"
-                      fontSize="10"
-                      fontWeight="700"
-                    >
-                      {cm}
-                    </text>
-                    {cm < 20 && (
-                      <line
-                        x1={x + 11}
-                        y1={108}
-                        x2={x + 11}
-                        y2={119}
-                        stroke="#a16207"
-                        strokeWidth="1.1"
-                      />
-                    )}
-                  </g>
-                );
-              })}
-            </g>
-
-            {/* Con mắt & tia ngắm đọc vạch đầu bên phải của vật */}
-            {(() => {
-              const objEndX = 70 + lengthSample.trueCm * 22;
-              const eyeX =
-                eyeMode === "left"
-                  ? objEndX - 42
-                  : eyeMode === "right"
-                    ? objEndX + 42
-                    : objEndX;
-              const readX = objEndX + eyeInfo.errorCm * 22;
-              return (
-                <g>
-                  <circle
-                    cx={eyeX}
-                    cy={26}
-                    r={12}
-                    fill="#ffffff"
-                    stroke="#0284c7"
-                    strokeWidth="2"
-                  />
-                  <circle cx={eyeX} cy={28} r={4.5} fill="#0369a1" />
-                  <line
-                    x1={eyeX}
-                    y1={38}
-                    x2={readX}
-                    y2={108}
-                    stroke={eyeMode === "straight" ? "#16a34a" : "#e11d48"}
-                    strokeWidth="2"
-                    strokeDasharray="4 3"
-                  />
-                  <circle
-                    cx={readX}
-                    cy={108}
-                    r={4}
-                    fill={eyeMode === "straight" ? "#16a34a" : "#e11d48"}
-                  />
-                </g>
-              );
-            })()}
-          </svg>
-        </div>
-      )}
-
-      {activityId === "do-khoi-luong" && (
-        <div className="space-y-3">
-          {!isTared && (
-            <SafetyBanner
-              variant="warning"
-              title="Nhắc nhở hiệu chỉnh cân"
-              message="Trên mặt cân đang có khay đựng nặng 15,0 g. Hãy nhấn «Hiệu chỉnh / Trừ bì» để đưa số chỉ về 0,0 trước khi đọc khối lượng vật."
-            />
-          )}
-          <svg
-            viewBox="0 0 520 210"
-            className="h-52 w-full rounded-xl bg-linear-to-b from-emerald-50/60 to-background"
-            role="img"
-            aria-label="Mô phỏng cân điện tử"
-          >
-            {/* Khay đựng */}
-            <path
-              d="M175 112 L345 112 L332 124 L188 124 Z"
-              fill="#cbd5e1"
-              stroke="#64748b"
-              strokeWidth="2"
-            />
-            {/* Vật mẫu */}
-            {onScale && (
-              <g>
-                <rect
-                  x={222}
-                  y={64}
-                  width={76}
-                  height={48}
-                  rx={12}
-                  fill={massSample.color}
-                />
-                <text
-                  x={260}
-                  y={92}
-                  textAnchor="middle"
-                  fill="#ffffff"
-                  fontSize="11"
-                  fontWeight="700"
-                >
-                  {massSample.name}
-                </text>
-              </g>
-            )}
-            {/* Thân cân điện tử */}
-            <rect
-              x={246}
-              y={124}
-              width={28}
-              height={14}
-              fill="#94a3b8"
-            />
-            <rect
-              x={150}
-              y={138}
-              width={220}
-              height={54}
-              rx={12}
-              fill="#1e293b"
-            />
-            <rect
-              x={192}
-              y={149}
-              width={136}
-              height={32}
-              rx={6}
-              fill="#dcfce7"
-            />
-            <text
-              x={260}
-              y={170}
-              textAnchor="middle"
-              fill="#14532d"
-              fontFamily="monospace"
-              fontSize="17"
-              fontWeight="800"
-            >
-              {displayedMass} {massUnit}
-            </text>
-          </svg>
-        </div>
-      )}
-
-      {activityId === "do-thoi-gian" && (
-        <svg
-          viewBox="0 0 540 210"
-          className="h-52 w-full rounded-xl bg-linear-to-b from-violet-50/60 to-background"
-          role="img"
-          aria-label="Mô phỏng đo thời gian viên bi lăn trên máng nghiêng"
-        >
-          {/* Đồng hồ bấm giây */}
-          <rect
-            x={365}
-            y={22}
-            width={145}
-            height={54}
-            rx={12}
-            fill="#1e293b"
+      <div className="space-y-3">
+        {activityId === "do-nhiet-do" && isMedicalOverheat && (
+          <SafetyBanner
+            variant="danger"
+            title="Cảnh báo nguy hiểm: Vỡ bầu nhiệt kế y tế!"
+            message="Nhiệt kế y tế chỉ có giới hạn đo 35 °C – 42 °C để đo thân nhiệt. Nhúng vào nước nóng 76 °C làm chất lỏng giãn nở quá mức gây vỡ bầu thủy tinh. Hãy chuyển sang nhiệt kế rượu phòng thí nghiệm."
           />
-          <text
-            x={437}
-            y={56}
-            textAnchor="middle"
-            fill="#4ade80"
-            fontFamily="monospace"
-            fontSize="22"
-            fontWeight="800"
-          >
-            {swElapsed.toFixed(2)}s
-          </text>
+        )}
 
-          {/* Máng nghiêng */}
-          {(() => {
-            const x1 = 60;
-            const y1 = 170 - slopeDeg * 3;
-            const x2 = 430;
-            const y2 = 175;
-            const bx = x1 + (x2 - x1) * ballProgress;
-            const by = y1 + (y2 - y1) * ballProgress - 13;
-            return (
-              <g>
-                <line
-                  x1={40}
-                  y1={178}
-                  x2={500}
-                  y2={178}
-                  stroke="#94a3b8"
-                  strokeWidth="3"
-                />
-                <line
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  stroke="#0284c7"
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                />
-                {/* Cờ Start & Finish */}
-                <text
-                  x={x1}
-                  y={y1 - 24}
-                  fontSize="11"
-                  fontWeight="700"
-                  fill="#0369a1"
-                >
-                  START
-                </text>
-                <line
-                  x1={x2}
-                  y1={y2 - 38}
-                  x2={x2}
-                  y2={y2}
-                  stroke="#dc2626"
-                  strokeWidth="2.5"
-                />
-                <text
-                  x={x2 + 6}
-                  y={y2 - 22}
-                  fontSize="11"
-                  fontWeight="800"
-                  fill="#dc2626"
-                >
-                  ĐÍCH
-                </text>
-                {/* Viên bi thép */}
-                <circle
-                  cx={bx}
-                  cy={by}
-                  r={11}
-                  fill="#f97316"
-                  stroke="#c2410c"
-                  strokeWidth="2"
-                />
-              </g>
-            );
-          })()}
-        </svg>
-      )}
-
-      {activityId === "do-nhiet-do" && (
-        <div className="space-y-3">
-          {isMedicalOverheat && (
-            <SafetyBanner
-              variant="danger"
-              title="CẢNH BÁO VỠ BẦU NHIỆT KẾ Y TẾ!"
-              message="Nhiệt kế y tế chỉ có giới hạn đo tối đa 42 °C. Nhúng vào nước nóng 76 °C làm chất lỏng dãn nở mạnh gây vỡ bầu nhiệt kế! Hãy chuyển sang Nhiệt kế rượu phòng thí nghiệm (-10 °C → 110 °C)."
-            />
-          )}
-          {isMedicalUnderRange && (
-            <SafetyBanner
-              variant="info"
-              title="Ngoài giới hạn đo dưới của nhiệt kế y tế"
-              message="Nhiệt kế y tế chỉ chia vạch từ 35 °C đến 42 °C và có nút thắt ngăn cột chất lỏng tự tụt xuống, nên không đo được nhiệt độ nước đá hay nước mát phòng học."
-            />
-          )}
-          {touchesBottom && !isMedicalOverheat && (
-            <SafetyBanner
-              variant="warning"
-              title="Thao tác đặt bầu nhiệt kế chưa chuẩn"
-              message="Bầu nhiệt kế đang chạm sát đáy cốc nên bị ảnh hưởng bởi nhiệt độ đáy cốc. Cần treo nhiệt kế thẳng đứng sao cho bầu ngập trong nước nhưng không chạm đáy hay thành cốc."
-            />
-          )}
-
-          <svg
-            viewBox="0 0 520 220"
-            className="h-56 w-full rounded-xl bg-linear-to-b from-sky-50/60 to-background"
-            role="img"
-            aria-label="Mô phỏng đo nhiệt độ nước bằng nhiệt kế"
-          >
-            {/* Cốc thủy tinh */}
-            <rect
-              x={180}
-              y={88}
-              width={160}
-              height={112}
-              rx={10}
-              fill="#ffffff"
-              stroke="#0284c7"
-              strokeWidth="3"
-            />
-            <rect
-              x={184}
-              y={114}
-              width={152}
-              height={82}
-              rx={6}
-              fill={waterSample.color}
-              opacity="0.75"
-            />
-            <text
-              x={260}
-              y={188}
-              textAnchor="middle"
-              fill="#0f172a"
-              fontSize="12"
-              fontWeight="700"
-            >
-              {waterSample.name}
-            </text>
-
-            {/* Thân nhiệt kế */}
-            {(() => {
-              const bulbY = touchesBottom ? 190 : 165;
-              const minT = thermometerType === "lab" ? -10 : 35;
-              const maxT = thermometerType === "lab" ? 110 : 42;
-              const ratio = isMedicalOverheat
-                ? 1
-                : Math.max(
-                    0.06,
-                    Math.min(1, ((measuredTempC ?? minT) - minT) / (maxT - minT))
-                  );
-              const colHeight = ratio * 120;
-
-              return (
-                <g>
-                  <rect
-                    x={251}
-                    y={bulbY - 140}
-                    width={18}
-                    height={138}
-                    rx={9}
-                    fill="#f8fafc"
-                    stroke="#475569"
-                    strokeWidth="2.2"
-                  />
-                  {/* Chỗ thắt của nhiệt kế y tế */}
-                  {thermometerType === "medical" && (
-                    <path
-                      d={`M252 ${bulbY - 14} Q260 ${bulbY - 10} 268 ${bulbY - 14}`}
-                      stroke="#0f172a"
-                      strokeWidth="2"
-                      fill="none"
-                    />
-                  )}
-                  {/* Cột chất lỏng màu đỏ */}
-                  <rect
-                    x={256.5}
-                    y={bulbY - 10 - colHeight}
-                    width={7}
-                    height={colHeight + 10}
-                    rx={3.5}
-                    fill={isMedicalOverheat ? "#e11d48" : "#ef4444"}
-                  />
-                  <circle
-                    cx={260}
-                    cy={bulbY}
-                    r={12}
-                    fill={isMedicalOverheat ? "#ffe4e6" : "#ef4444"}
-                    stroke={isMedicalOverheat ? "#e11d48" : "#b91c1c"}
-                    strokeWidth="2.2"
-                  />
-                  {isMedicalOverheat && (
-                    <path
-                      d={`M248 ${bulbY - 8} L272 ${bulbY + 8} M272 ${bulbY - 8} L248 ${bulbY + 8}`}
-                      stroke="#be123c"
-                      strokeWidth="3"
-                    />
-                  )}
-                </g>
-              );
-            })()}
-          </svg>
-        </div>
-      )}
+        <ThreeStage
+          sceneKey={activityId}
+          height={335}
+          cameraPosition={camPreset.pos}
+          cameraTarget={camPreset.target}
+          onSetup={setupThreeScene}
+        />
+      </div>
     </SimulationShell>
   );
 }

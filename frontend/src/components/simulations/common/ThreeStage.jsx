@@ -3,6 +3,65 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+/**
+ * Tạo texture làn hơi nước / khói mềm mại (radial gradient) cho Sprite 3D.
+ */
+export function createSoftSteamTexture(ThreeLib = THREE) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+  grad.addColorStop(0, "rgba(255, 255, 255, 0.75)");
+  grad.addColorStop(0.45, "rgba(226, 232, 240, 0.35)");
+  grad.addColorStop(1, "rgba(226, 232, 240, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new ThreeLib.CanvasTexture(canvas);
+  tex.colorSpace = ThreeLib.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Tạo texture vạch chia thể tích (50, 100, 150, 200 mL) dán lên thành cốc thủy tinh 3D.
+ */
+export function createBeakerScaleTexture(ThreeLib = THREE) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, 512, 256);
+
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+  ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.font = "bold 18px system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+
+  const marks = [
+    { y: 205, label: "50 mL" },
+    { y: 155, label: "100" },
+    { y: 105, label: "150" },
+    { y: 55, label: "200 mL" },
+  ];
+
+  for (let y = 55; y <= 205; y += 12.5) {
+    const isMajor = marks.some((m) => Math.abs(m.y - y) < 1);
+    ctx.lineWidth = isMajor ? 3 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(220, y);
+    ctx.lineTo(isMajor ? 268 : 244, y);
+    ctx.stroke();
+  }
+  marks.forEach((m) => {
+    ctx.fillText(m.label, 276, m.y);
+  });
+
+  const tex = new ThreeLib.CanvasTexture(canvas);
+  tex.colorSpace = ThreeLib.SRGBColorSpace;
+  return tex;
+}
 
 /**
  * Vẽ nhãn chữ sắc nét trên Canvas 2D rồi gắn vào THREE.Sprite luôn hướng về Camera.
@@ -168,7 +227,13 @@ export default function ThreeStage({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.06;
+
+    // Môi trường phản chiếu phòng thí nghiệm (HDRI studio) giúp thủy tinh & kim loại bóng thật
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envTarget.texture;
+    pmremGenerator.dispose();
 
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
@@ -286,6 +351,7 @@ export default function ThreeStage({
       }
       disposeObject3D(contentGroup);
       disposeObject3D(envGroup);
+      envTarget.dispose();
       controls.dispose();
       renderer.dispose();
       engineRef.current = null;
