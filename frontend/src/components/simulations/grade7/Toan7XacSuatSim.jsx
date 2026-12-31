@@ -84,22 +84,43 @@ function buildWheel(THREE, kit, angles) {
   const root = new THREE.Group();
   const wheel = new THREE.Group();
   wheel.name = "wheel";
+  // Đế đĩa gỗ dày tạo khối 3D thật cho vòng quay
+  const backing = kit.wood(
+    new THREE.CylinderGeometry(3.04, 3.04, 0.22, 64),
+    "#334155",
+    [0, 0, -0.14]
+  );
+  backing.rotation.x = Math.PI / 2;
+  wheel.add(backing);
+
   let start = 0;
   angles.forEach((degrees, i) => {
     const length = (degrees * Math.PI) / 180;
     if (length > 0) {
       wheel.add(
-        kit.mesh(new THREE.CircleGeometry(3, 64, start, length), COLORS[i])
+        kit.mesh(new THREE.CircleGeometry(2.96, 64, start, length), COLORS[i], [0, 0, 0.01])
+      );
+      // Đinh chốt đồng thau tại ranh giới mỗi hình quạt
+      wheel.add(
+        kit.metal(
+          new THREE.SphereGeometry(0.08, 12, 12),
+          "#f59e0b",
+          [Math.cos(start) * 2.82, Math.sin(start) * 2.82, 0.08],
+          0.18
+        )
       );
     }
     start += length;
   });
-  wheel.add(kit.mesh(new THREE.TorusGeometry(3, 0.1, 10, 96), "#1e293b"));
-  wheel.add(kit.mesh(new THREE.SphereGeometry(0.25, 20, 16), "#1e293b"));
-  const pointer = kit.mesh(
-    new THREE.ConeGeometry(0.28, 0.8, 16),
-    "#0f172a",
-    [0, 3.35, 0.2]
+  wheel.add(
+    kit.metal(new THREE.TorusGeometry(3.02, 0.12, 14, 96), "#cbd5e1", [0, 0, 0], 0.2),
+    kit.metal(new THREE.CylinderGeometry(0.34, 0.38, 0.24, 24), "#d97706", [0, 0, 0.08], 0.2).rotateX(Math.PI / 2)
+  );
+  const pointer = kit.metal(
+    new THREE.ConeGeometry(0.28, 0.82, 18),
+    "#dc2626",
+    [0, 3.4, 0.22],
+    0.22
   );
   pointer.rotation.z = Math.PI;
   root.add(wheel, pointer);

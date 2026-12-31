@@ -39,10 +39,14 @@ function buildAtom(THREE, p, n, e) {
   const material = Object.fromEntries(
     PARTICLES.map((x) => [
       x.key,
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: x.color,
-        roughness: 0.25,
-        metalness: 0.2,
+        roughness: 0.16,
+        metalness: 0.12,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+        emissive: x.key === "e" ? "#1d4ed8" : "#000000",
+        emissiveIntensity: x.key === "e" ? 0.35 : 0,
       }),
     ])
   );

@@ -24,6 +24,167 @@ const distanceAt = (motion, v, t) =>
   motion === "deu" ? v * t : motion === "nghieng" ? 0.5 * ACCEL * t * t : 0.3;
 const fmt = (n) => n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
 
+function createAsphaltRoadTexture(THREE) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+
+  // Nền nhựa đường asphalt tối màu
+  ctx.fillStyle = "#262b33";
+  ctx.fillRect(0, 0, 1024, 256);
+
+  // Hạt sỏi nhựa đường tự nhiên (tất định để không nhấp nháy)
+  for (let i = 0; i < 6500; i += 1) {
+    const x = (i * 197 + (i % 13) * 31) % 1024;
+    const y = (i * 89 + (i % 7) * 19) % 256;
+    const shade = i % 3 === 0 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.18)";
+    ctx.fillStyle = shade;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Vệt bánh xe mờ nhẹ dọc làn đường
+  ctx.fillStyle = "rgba(15, 23, 42, 0.22)";
+  ctx.fillRect(0, 62, 1024, 24);
+  ctx.fillRect(0, 170, 1024, 24);
+
+  // Vạch biên trắng hai mép đường
+  ctx.fillStyle = "#f1f5f9";
+  ctx.fillRect(0, 18, 1024, 8);
+  ctx.fillRect(0, 230, 1024, 8);
+
+  // Vạch đứt vàng/trắng giữa tim đường
+  ctx.fillStyle = "#facc15";
+  for (let x = 24; x < 1024; x += 84) {
+    ctx.fillRect(x, 123, 46, 10);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(3, 1);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function buildRealisticCar(THREE, kit) {
+  const car = new THREE.Group();
+  car.name = "car";
+
+  // Dáng thân xe sedan thể thao bo khí động học (ExtrudeGeometry vát cạnh)
+  const bodyShape = new THREE.Shape();
+  bodyShape.moveTo(-0.72, 0.14);
+  bodyShape.lineTo(0.76, 0.14);
+  bodyShape.quadraticCurveTo(0.84, 0.16, 0.84, 0.26);
+  bodyShape.lineTo(0.8, 0.38);
+  bodyShape.quadraticCurveTo(0.62, 0.44, 0.4, 0.46);
+  // Kính chắn gió trước & mui xe
+  bodyShape.lineTo(0.18, 0.7);
+  bodyShape.lineTo(-0.34, 0.7);
+  // Kính hậu & đuôi cốp
+  bodyShape.lineTo(-0.58, 0.48);
+  bodyShape.lineTo(-0.76, 0.45);
+  bodyShape.quadraticCurveTo(-0.82, 0.42, -0.82, 0.24);
+  bodyShape.quadraticCurveTo(-0.82, 0.14, -0.72, 0.14);
+
+  const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+    depth: 0.76,
+    bevelEnabled: true,
+    bevelThickness: 0.055,
+    bevelSize: 0.04,
+    bevelSegments: 3,
+  });
+  bodyGeo.translate(0, 0, -0.38);
+
+  const paintMat = new THREE.MeshPhysicalMaterial({
+    color: "#dc2626",
+    metalness: 0.52,
+    roughness: 0.18,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.07,
+  });
+  const bodyMesh = new THREE.Mesh(bodyGeo, paintMat);
+  bodyMesh.castShadow = true;
+  bodyMesh.receiveShadow = true;
+  car.add(bodyMesh);
+
+  // Khoang kính tối màu phản quang (kính chắn gió, kính hông, kính hậu)
+  const cabinShape = new THREE.Shape();
+  cabinShape.moveTo(-0.52, 0.48);
+  cabinShape.lineTo(0.34, 0.48);
+  cabinShape.lineTo(0.16, 0.67);
+  cabinShape.lineTo(-0.32, 0.67);
+  cabinShape.closePath();
+  const cabinGeo = new THREE.ExtrudeGeometry(cabinShape, {
+    depth: 0.79,
+    bevelEnabled: false,
+  });
+  cabinGeo.translate(0, 0, -0.395);
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: "#0f172a",
+    metalness: 0.25,
+    roughness: 0.06,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+  });
+  car.add(new THREE.Mesh(cabinGeo, glassMat));
+
+  // Lưới tản nhiệt trước, cản sau, cánh gió đuôi & gương chiếu hậu
+  car.add(
+    kit.metal(new THREE.BoxGeometry(0.06, 0.14, 0.54), "#1e293b", [0.83, 0.26, 0], 0.35),
+    kit.metal(new THREE.BoxGeometry(0.06, 0.12, 0.68), "#1e293b", [-0.82, 0.22, 0], 0.35),
+    kit.metal(new THREE.BoxGeometry(0.14, 0.04, 0.78), "#1e293b", [-0.72, 0.52, 0], 0.25),
+    kit.metal(new THREE.BoxGeometry(0.08, 0.07, 0.13), "#dc2626", [0.22, 0.48, 0.46], 0.2),
+    kit.metal(new THREE.BoxGeometry(0.08, 0.07, 0.13), "#dc2626", [0.22, 0.48, -0.46], 0.2)
+  );
+
+  // Đèn pha LED trắng sáng phía trước + đèn hậu đỏ phía sau
+  const headlightMat = new THREE.MeshBasicMaterial({ color: "#fef9c3" });
+  const taillightMat = new THREE.MeshBasicMaterial({ color: "#ef4444" });
+  [-0.27, 0.27].forEach((z) => {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.16), headlightMat);
+    hl.position.set(0.83, 0.35, z);
+    car.add(hl);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.18), taillightMat);
+    tl.position.set(-0.82, 0.38, z);
+    car.add(tl);
+  });
+
+  // 4 bánh xe (lốp cao su đen + mâm la-zăng hợp kim 5 chấu quay thật)
+  const wheels = [];
+  const tireMat = new THREE.MeshStandardMaterial({ color: "#0f172a", roughness: 0.85 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: "#e2e8f0", metalness: 0.9, roughness: 0.16 });
+  [0.48, -0.48].forEach((wx) => {
+    [-0.41, 0.41].forEach((wz) => {
+      const wg = new THREE.Group();
+      wg.position.set(wx, 0.2, wz);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 24), tireMat);
+      tire.rotation.x = Math.PI / 2;
+      tire.castShadow = true;
+      wg.add(tire);
+
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.15, 18), rimMat);
+      rim.rotation.x = Math.PI / 2;
+      wg.add(rim);
+
+      // Thanh chấu để nhìn rõ bánh xe đang quay tròn khi xe chạy
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.032, 0.158), new THREE.MeshStandardMaterial({ color: "#334155", metalness: 0.8 }));
+      wg.add(spoke);
+      const spoke2 = spoke.clone();
+      spoke2.rotation.z = Math.PI / 2;
+      wg.add(spoke2);
+
+      car.add(wg);
+      wheels.push(wg);
+    });
+  });
+
+  // Dịch trục để mũi xe khớp vạch xuất phát
+  car.userData = { wheels, wheelRadius: 0.2 };
+  return car;
+}
+
 function Graph({ motion, v, time }) {
   const X = (t) => 50 + (t / DURATION) * 500;
   const Y = (s) => 210 - (s / 4) * 190;
@@ -106,49 +267,73 @@ export default function Khtn7TocDoSim({ experiment, backHref }) {
     (THREE, kit) => {
       const root = new THREE.Group();
       const track = new THREE.Group();
-      track.add(
-        kit.mesh(new THREE.BoxGeometry(12, 0.2, 1.6), "#cbd5e1", [0, -0.1, 0])
-      );
+
+      // Mặt đường nhựa thật (asphalt + vạch kẻ vàng/trắng) + lề bê tông + thảm cỏ hai bên
+      const roadMat = new THREE.MeshStandardMaterial({
+        map: createAsphaltRoadTexture(THREE),
+        roughness: 0.82,
+        metalness: 0.05,
+      });
+      const roadMesh = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.18, 2.2), roadMat);
+      roadMesh.position.set(0, -0.09, 0);
+      roadMesh.receiveShadow = true;
+      track.add(roadMesh);
+
+      // Lề đường bê tông & dải cỏ xanh hai bên
+      [-1.22, 1.22].forEach((z) => {
+        track.add(
+          kit.mesh(new THREE.BoxGeometry(12.6, 0.22, 0.24), "#cbd5e1", [0, -0.06, z]),
+          kit.mesh(new THREE.BoxGeometry(12.6, 0.16, 1.15), "#4ade80", [0, -0.1, z > 0 ? z + 0.68 : z - 0.68])
+        );
+      });
+
       const scale = measuring ? 5.6 : 2.8;
       const step = measuring ? 0.25 : 0.5;
       for (let m = 0; m <= 11.2 / scale; m += step) {
         const x = -5.6 + m * scale;
-        track.add(kit.rod([x, 0.02, 0.5], [x, 0.02, 0.8], "#475569", 0.02));
+        // Cọc mốc khoảng cách trắng–đỏ ven lề đường
+        track.add(
+          kit.mesh(new THREE.BoxGeometry(0.06, 0.26, 0.06), "#f8fafc", [x, 0.13, 1.24]),
+          kit.mesh(new THREE.BoxGeometry(0.065, 0.08, 0.065), "#ef4444", [x, 0.24, 1.24])
+        );
         if (m % (step * 2) === 0) {
-          track.add(kit.label(`${fmt(m)} m`, [x, 0, 1.25], "#475569", 0.4));
+          track.add(kit.label(`${fmt(m)} m`, [x, 0.1, 1.75], "#334155", 0.38));
         }
       }
+
       if (measuring) {
         [0.2, 0.2 + gap / 100].forEach((m, i) => {
           const x = -5.6 + m * scale;
+          // Khung giàn cổng cảm biến quang học bắc ngang mặt đường + tia laser đỏ
           track.add(
-            kit.rod([x, 0, -0.75], [x, 1.5, -0.75], "#f97316", 0.08),
-            kit.rod([x, 0, 0.75], [x, 1.5, 0.75], "#f97316", 0.08),
-            kit.rod([x, 1.5, -0.75], [x, 1.5, 0.75], "#f97316", 0.08),
-            kit.label(`Cổng ${i + 1}`, [x, 2, 0])
+            kit.metal(new THREE.CylinderGeometry(0.09, 0.11, 1.85, 16), "#475569", [x, 0.92, -1.22], 0.3),
+            kit.metal(new THREE.CylinderGeometry(0.09, 0.11, 1.85, 16), "#475569", [x, 0.92, 1.22], 0.3),
+            kit.metal(new THREE.BoxGeometry(0.24, 0.22, 2.7), "#ea580c", [x, 1.85, 0], 0.28),
+            // Đầu mắt cảm biến chiếu tia hồng ngoại ngang đường
+            kit.mesh(new THREE.BoxGeometry(0.16, 0.16, 0.18), "#0f172a", [x, 0.42, -1.08]),
+            kit.mesh(new THREE.BoxGeometry(0.16, 0.16, 0.18), "#0f172a", [x, 0.42, 1.08]),
+            new THREE.Mesh(
+              new THREE.CylinderGeometry(0.018, 0.018, 2.1, 8),
+              new THREE.MeshBasicMaterial({ color: "#ef4444", transparent: true, opacity: 0.78 })
+            )
+              .rotateX(Math.PI / 2)
+              .translateX(x)
+              .translateY(0.42),
+            kit.label(`Cổng quang ${i + 1}`, [x, 2.42, 0], "#c2410c")
           );
         });
       }
-      const car = new THREE.Group();
-      car.name = "car";
-      car.add(
-        kit.mesh(new THREE.BoxGeometry(0.8, 0.4, 0.8), "#2563eb", [-0.4, 0.45, 0])
-      );
-      [-0.65, -0.15].forEach((x) =>
-        [-0.42, 0.42].forEach((z) => {
-          const wheel = kit.mesh(
-            new THREE.CylinderGeometry(0.18, 0.18, 0.1, 16),
-            "#1e293b",
-            [x, 0.18, z]
-          );
-          wheel.rotation.x = Math.PI / 2;
-          car.add(wheel);
-        })
-      );
+
+      const car = buildRealisticCar(THREE, kit);
       track.add(car);
       if (incline) {
         track.rotation.z = -0.18;
-        track.position.y = 0.9;
+        track.position.y = 0.95;
+        // Trụ cầu bê tông nâng đoạn đường dốc
+        root.add(
+          kit.mesh(new THREE.BoxGeometry(1.1, 1.9, 2.3), "#94a3b8", [-5.2, 0.7, 0]),
+          kit.mesh(new THREE.BoxGeometry(0.8, 0.95, 2.3), "#94a3b8", [-0.5, 0.32, 0])
+        );
       }
       root.add(track);
       return root;
@@ -161,7 +346,13 @@ export default function Khtn7TocDoSim({ experiment, backHref }) {
       const s = measuring ? v * t : distanceAt(motion, v, t);
       const car = root.getObjectByName("car");
       if (car) {
-        car.position.x = -5.6 + s * 2.8 * (measuring ? 2 : 1);
+        const travelX = s * 2.8 * (measuring ? 2 : 1);
+        car.position.x = -5.6 + travelX - 0.84;
+        // Quay 4 bánh xe đúng theo quãng đường lăn thực tế
+        const r = car.userData?.wheelRadius || 0.2;
+        car.userData?.wheels?.forEach((w) => {
+          w.rotation.z = -travelX / r;
+        });
       }
     },
     [measuring, motion, v]

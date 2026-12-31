@@ -13,37 +13,37 @@ import LineChart from "./LineChart";
 import Scene3D from "./Scene3D";
 import useClock from "./useClock";
 
-const VIEW = { target: [0, 2, 0], direction: [0.1, 0.4, 1], size: [11, 8] };
+const VIEW = { target: [0, 2.2, 0], direction: [0.12, 0.42, 1], size: [11.5, 8.2] };
 const warm = (hours) => 25 + 8 * (1 - Math.exp(-hours / 4));
 const cloud = (minutes) => 1 - Math.exp(-minutes / 8);
 const FLASKS = [
-  { x: -2.8, name: "Bình A: Hạt nảy mầm", alive: true },
-  { x: 2.8, name: "Bình B: Hạt luộc chín (đối chứng)", alive: false },
+  { x: -3.0, name: "Bình A: Hạt nảy mầm", alive: true },
+  { x: 3.0, name: "Bình B: Hạt luộc chín (đối chứng)", alive: false },
 ];
 
 function seeds(THREE, kit, root, x, alive) {
-  for (let i = 0; i < 70; i++) {
-    const a = i * 2.4;
-    const r = 0.95 * Math.sqrt((i % 24) / 24);
+  for (let i = 0; i < 72; i += 1) {
+    const a = i * 2.39996;
+    const r = 0.88 * Math.sqrt((i % 24) / 24);
     const p = [
       x + r * Math.cos(a),
-      0.2 + Math.floor(i / 24) * 0.26,
+      0.22 + Math.floor(i / 24) * 0.25,
       r * Math.sin(a),
     ];
     const seed = kit.mesh(
-      new THREE.SphereGeometry(0.16, 12, 10),
-      alive ? "#ca8a04" : "#a8a29e",
+      new THREE.SphereGeometry(0.15, 12, 10),
+      alive ? "#65a30d" : "#a8a29e",
       p
     );
-    seed.scale.y = 0.75;
+    seed.scale.set(1.15, 0.72, 0.9);
     root.add(seed);
-    if (alive && i % 4 === 0) {
+    if (alive && i % 3 === 0) {
       root.add(
         kit.rod(
           p,
-          [p[0] + 0.2 * Math.cos(a), p[1] + 0.2, p[2]],
-          "#f8fafc",
-          0.03
+          [p[0] + 0.18 * Math.cos(a), p[1] + 0.22, p[2] + 0.14 * Math.sin(a)],
+          "#fefce8",
+          0.032
         )
       );
     }
@@ -52,53 +52,85 @@ function seeds(THREE, kit, root, x, alive) {
 
 function build3D(THREE, kit, isHeat, time) {
   const root = new THREE.Group();
-  FLASKS.forEach(({ x, name, alive }) => {
+  root.add(kit.labTable(11.5, 5.2, 0));
+
+  // Giá gỗ đựng 2 ống nghiệm nước vôi trong ở giữa khi khảo sát CO₂
+  if (!isHeat) {
     root.add(
-      kit.mesh(
-        new THREE.CylinderGeometry(1.2, 1.2, 2.4, 32),
-        "#bae6fd",
-        [x, 1.2, 0],
-        0.22
-      )
+      kit.wood(new THREE.BoxGeometry(3.4, 0.16, 1.15), "#92400e", [0, 0.08, 0]),
+      kit.wood(new THREE.BoxGeometry(3.4, 0.14, 1.05), "#b45309", [0, 1.55, 0]),
+      kit.wood(new THREE.CylinderGeometry(0.08, 0.08, 1.5, 12), "#78350f", [-1.52, 0.82, 0]),
+      kit.wood(new THREE.CylinderGeometry(0.08, 0.08, 1.5, 12), "#78350f", [1.52, 0.82, 0])
     );
+  }
+
+  FLASKS.forEach(({ x, alive }) => {
+    seeds(THREE, kit, root, x, alive);
     root.add(
       kit.label(
-        alive ? "Hạt nảy mầm" : "Hạt luộc chín",
-        [x, -0.4, 1.4],
+        alive ? "Hạt đậu nảy mầm" : "Hạt luộc chín (đối chứng)",
+        [x, -0.45, 1.55],
         alive ? "#15803d" : "#57534e"
       )
     );
-    seeds(THREE, kit, root, x, alive);
+
     if (isHeat) {
-      const t = alive ? warm(time) : 25;
-      const height = ((t - 20) / 15) * 2.4;
+      // Bình giữ nhiệt (cách nhiệt) hai lớp vỏ thép không gỉ mở nửa mặt trước để nhìn thấy hạt
       root.add(
-        kit.mesh(
-          new THREE.CylinderGeometry(0.35, 0.35, 0.3, 20),
-          "#78716c",
-          [x, 2.55, 0]
+        kit.metal(
+          new THREE.CylinderGeometry(1.26, 1.26, 2.5, 36, 1, true, Math.PI * 0.25, Math.PI * 1.5),
+          alive ? "#0f766e" : "#475569",
+          [x, 1.28, 0],
+          0.26
         ),
-        kit.rod([x, 0.9, 0], [x, 4.6, 0], "#e2e8f0", 0.13, 0.45),
-        kit.rod([x, 2.2, 0], [x, 2.2 + height, 0], "#dc2626", 0.07),
-        kit.label(`${t.toFixed(1)} °C`, [x, 5.1, 0], "#b91c1c")
+        kit.glass(new THREE.CylinderGeometry(1.16, 1.16, 2.45, 32), "#e0f2fe", [x, 1.25, 0], 0.26),
+        kit.metal(new THREE.CylinderGeometry(1.28, 1.28, 0.18, 36), "#cbd5e1", [x, 0.09, 0], 0.2),
+        kit.metal(new THREE.CylinderGeometry(0.85, 1.26, 0.32, 36), "#cbd5e1", [x, 2.62, 0], 0.2),
+        // Nút bông gòn trắng bịt kín cổ bình
+        kit.mesh(new THREE.SphereGeometry(0.55, 18, 14), "#f8fafc", [x, 2.8, 0])
+      );
+      const t = alive ? warm(time) : 25;
+      const ratio = (t - 20) / 16;
+      root.add(
+        kit.thermometer({ bottomY: 0.95, topY: 4.85, ratio, x, z: 0 }),
+        kit.label(`${t.toFixed(1)} °C`, [x, 5.3, 0], alive ? "#b91c1c" : "#475569")
       );
     } else {
-      const turbid = alive ? cloud(time) : 0;
-      const tube = x * 0.45;
-      const color = new THREE.Color("#bae6fd")
-        .lerp(new THREE.Color("#ffffff"), turbid)
-        .getStyle();
+      // Bình tam giác thủy tinh kín nút cao su + ống thủy tinh cong dẫn khí vào ống nghiệm Ca(OH)₂
       root.add(
-        kit.rod([x, 2.4, 0], [x, 3.6, 0], "#64748b", 0.08),
-        kit.rod([x, 3.6, 0], [tube, 3.6, 0], "#64748b", 0.08),
-        kit.rod([tube, 3.6, 0], [tube, 1.4, 0], "#64748b", 0.08),
+        kit.flask({ radius: 1.22, height: 2.55, liquidRatio: 0, position: [x, 0.02, 0] }),
+        kit.mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.42, 24), "#1e293b", [x, 2.62, 0])
+      );
+      const turbid = alive ? cloud(time) : 0;
+      const tubeX = x > 0 ? 0.78 : -0.78;
+      const color = new THREE.Color("#bae6fd")
+        .lerp(new THREE.Color("#f8fafc"), turbid)
+        .getStyle();
+
+      // Ống dẫn khí uốn cong mượt bằng CatmullRomCurve3
+      const pipeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x, 2.75, 0),
+        new THREE.Vector3(x, 3.65, 0),
+        new THREE.Vector3((x + tubeX) / 2, 3.8, 0),
+        new THREE.Vector3(tubeX, 3.55, 0),
+        new THREE.Vector3(tubeX, 0.72, 0),
+      ]);
+      root.add(
+        kit.glass(new THREE.TubeGeometry(pipeCurve, 32, 0.075, 10, false), "#e2e8f0", [0, 0, 0], 0.65),
+        // Ống nghiệm borosilicate chứa dung dịch nước vôi trong
+        kit.glass(new THREE.CylinderGeometry(0.36, 0.36, 2.25, 28), "#f0f9ff", [tubeX, 1.32, 0], 0.36),
         kit.mesh(
-          new THREE.CylinderGeometry(0.4, 0.4, 2, 24),
+          new THREE.CylinderGeometry(0.32, 0.32, 1.45, 24),
           color,
-          [tube, 1.4, 0],
-          0.35 + 0.6 * turbid
+          [tubeX, 0.96, 0],
+          0.38 + 0.58 * turbid
         ),
-        kit.label(turbid > 0.5 ? "Vẩn đục" : "Trong", [tube, 0, 0], "#334155", 0.45)
+        kit.label(
+          turbid > 0.5 ? "Nước vôi vẩn đục (CaCO₃)" : "Nước vôi trong",
+          [tubeX, 2.85, 0.5],
+          turbid > 0.5 ? "#0f766e" : "#475569",
+          0.42
+        )
       );
     }
   });
@@ -133,7 +165,11 @@ export default function Khtn7HoHapSim({ experiment, backHref }) {
         id: Date.now(),
         mode: isHeat ? "Tỏa nhiệt (Bình cách nhiệt)" : "Thải CO₂ (Nước vôi trong)",
         time: `${Math.round(time)} ${isHeat ? "giờ" : "phút"}`,
-        alive: isHeat ? `${aliveTemp.toFixed(1)} °C` : aliveTurbid ? "Vẩn đục (có CO₂)" : "Bắt đầu mờ",
+        alive: isHeat
+          ? `${aliveTemp.toFixed(1)} °C`
+          : aliveTurbid
+            ? "Vẩn đục (có CO₂)"
+            : "Bắt đầu mờ",
         control: isHeat ? "25.0 °C (không đổi)" : "Vẫn trong suốt",
       },
       ...prev,
@@ -143,7 +179,7 @@ export default function Khtn7HoHapSim({ experiment, backHref }) {
   return (
     <SimulationShell
       title={experiment.title}
-      subtitle="Phòng thí nghiệm Sinh học 3D: đối chứng hạt đậu xanh nảy mầm với hạt đã luộc chín để kiểm chứng độc lập sự tỏa nhiệt và sự thải khí CO₂."
+      subtitle="Phòng thí nghiệm Sinh học 3D: đối chứng hạt đậu xanh nảy mầm với hạt đã luộc chín trong bình giữ nhiệt và hệ bình kín sục nước vôi trong Ca(OH)₂."
       badge="KHTN 7 • Sinh học 3D"
       backHref={backHref}
       activities={experiment.activities}

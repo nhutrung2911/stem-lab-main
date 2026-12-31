@@ -121,13 +121,15 @@ function buildPrism(THREE, points, h) {
     geometry.computeVertexNormals();
     const mesh = new THREE.Mesh(
       geometry,
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color,
-        roughness: 0.35,
-        metalness: 0.1,
+        roughness: 0.2,
+        metalness: 0.06,
+        clearcoat: 0.72,
+        clearcoatRoughness: 0.14,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.88,
       })
     );
     mesh.add(

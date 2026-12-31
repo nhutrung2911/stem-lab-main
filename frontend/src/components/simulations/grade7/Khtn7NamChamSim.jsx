@@ -28,23 +28,28 @@ function field(x, z, north) {
   return Math.atan2(bz, bx);
 }
 
-// Kim la bàn: đầu đỏ (cực N của kim) chỉ theo chiều đường sức từ
+// Kim la bàn vỏ đồng thau + mặt kính trong suốt: đầu đỏ (cực N) chỉ chiều đường sức từ
 function compass(THREE, kit, x, z, angle) {
   const group = new THREE.Group();
-  group.add(kit.mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.08, 24), "#e2e8f0"));
+  group.add(
+    kit.metal(new THREE.CylinderGeometry(0.48, 0.5, 0.1, 28), "#b45309", [0, 0.05, 0], 0.24),
+    kit.mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.11, 28), "#f8fafc", [0, 0.06, 0]),
+    kit.glass(new THREE.CylinderGeometry(0.43, 0.43, 0.04, 28), "#e0f2fe", [0, 0.2, 0], 0.36)
+  );
   [
     ["#dc2626", 1],
     ["#2563eb", -1],
   ].forEach(([color, sign]) => {
-    const tip = kit.mesh(new THREE.ConeGeometry(0.13, 0.42, 4), color, [
-      sign * 0.21,
-      0.14,
+    const tip = kit.mesh(new THREE.ConeGeometry(0.11, 0.38, 4), color, [
+      sign * 0.19,
+      0.15,
       0,
     ]);
     tip.rotation.z = -sign * (Math.PI / 2);
     group.add(tip);
   });
-  group.position.set(x, 0.1, z);
+  group.add(kit.metal(new THREE.SphereGeometry(0.055, 12, 12), "#d97706", [0, 0.16, 0], 0.2));
+  group.position.set(x, 0.05, z);
   group.rotation.y = -angle;
   return group;
 }
@@ -109,53 +114,66 @@ function buildFilings(THREE, kit, shake, showCompass, angle) {
 
 function buildCoil(THREE, kit, turns, strength, reversed, clips) {
   const root = new THREE.Group();
-  root.add(kit.rod([-2.6, 0, 0], [2.6, 0, 0], "#64748b", 0.35));
-  const rings = turns / 2;
-  for (let i = 0; i < rings; i++) {
-    const ring = kit.mesh(
-      new THREE.TorusGeometry(0.55, 0.05, 10, 32),
-      "#c2410c",
-      [-1.8 + (3.6 * i) / Math.max(1, rings - 1), 0, 0]
-    );
-    ring.rotation.y = Math.PI / 2;
-    root.add(ring);
+  // Lõi sắt non đánh bóng + cuộn dây đồng xoắn ốc liên tục (TubeGeometry)
+  root.add(
+    kit.metal(new THREE.CylinderGeometry(0.36, 0.36, 5.4, 28), "#64748b", [0, 0, 0], 0.26).rotateZ(Math.PI / 2)
+  );
+  const helixTurns = Math.max(8, Math.round(turns * 0.45));
+  const helixPts = [];
+  const segs = helixTurns * 14;
+  for (let i = 0; i <= segs; i += 1) {
+    const t = i / segs;
+    const x = -1.9 + t * 3.8;
+    const a = t * helixTurns * Math.PI * 2;
+    helixPts.push(new THREE.Vector3(x, Math.cos(a) * 0.52, Math.sin(a) * 0.52));
   }
-  for (let i = 0; i < clips; i++) {
+  const coilCurve = new THREE.CatmullRomCurve3(helixPts);
+  root.add(
+    kit.metal(new THREE.TubeGeometry(coilCurve, segs, 0.048, 8, false), "#d97706", [0, 0, 0], 0.22)
+  );
+
+  // Kẹp giấy thép uốn cong hút thành chuỗi ở đầu lõi sắt non
+  for (let i = 0; i < clips; i += 1) {
     const column = i % 3;
-    const clip = kit.mesh(
-      new THREE.TorusGeometry(0.2, 0.035, 8, 20),
-      "#475569",
+    const clip = kit.metal(
+      new THREE.TorusGeometry(0.2, 0.032, 10, 22),
+      "#cbd5e1",
       [
-        2.75 + column * 0.12,
-        -0.45 - Math.floor(i / 3) * 0.36,
-        (column - 1) * 0.42,
-      ]
+        2.78 + column * 0.12,
+        -0.42 - Math.floor(i / 3) * 0.36,
+        (column - 1) * 0.4,
+      ],
+      0.16
     );
-    clip.scale.x = 0.6;
+    clip.scale.x = 0.58;
     root.add(clip);
   }
   const north = reversed ? -1 : 1;
   if (strength > 0) {
     root.add(
-      kit.label(north > 0 ? "S" : "N", [-2.8, 1.1, 0], north > 0 ? "#2563eb" : "#dc2626"),
-      kit.label(north > 0 ? "N" : "S", [2.8, 1.1, 0], north > 0 ? "#dc2626" : "#2563eb")
+      kit.label(north > 0 ? "S" : "N", [-2.85, 1.15, 0], north > 0 ? "#2563eb" : "#dc2626"),
+      kit.label(north > 0 ? "N" : "S", [2.85, 1.15, 0], north > 0 ? "#dc2626" : "#2563eb")
     );
   }
   root.add(
     compass(
       THREE,
       kit,
-      4.6,
+      4.65,
       0,
       strength > 0 ? (north > 0 ? 0 : Math.PI) : -Math.PI / 2
     )
   );
+  // Bộ nguồn pin gắn đế gỗ + 2 cọc đồng (+ / -) + dây dẫn đồng bọc cách điện
   root.add(
-    kit.rod([-1.8, -0.55, 0], [-1.8, -2, 1.5], "#c2410c"),
-    kit.rod([1.8, -0.55, 0], [1.8, -2, 1.5], "#c2410c"),
-    kit.mesh(new THREE.BoxGeometry(2.2, 0.8, 0.8), "#334155", [0, -2, 1.5]),
-    kit.rod([-1.8, -2, 1.5], [1.8, -2, 1.5], "#c2410c"),
-    kit.label(reversed ? "−   pin   +" : "+   pin   −", [0, -2.9, 1.5])
+    kit.wood(new THREE.BoxGeometry(2.6, 0.18, 1.25), "#92400e", [0, -2.4, 1.5]),
+    kit.mesh(new THREE.CylinderGeometry(0.26, 0.26, 1.7, 22), "#0f172a", [0, -2.0, 1.5]).rotateZ(Math.PI / 2),
+    kit.metal(new THREE.CylinderGeometry(0.1, 0.1, 0.14, 16), "#f59e0b", [reversed ? -0.92 : 0.92, -2.0, 1.5], 0.2).rotateZ(Math.PI / 2),
+    kit.rod([-1.9, -0.52, 0], [-1.9, -2.0, 1.5], "#c2410c", 0.045),
+    kit.rod([1.9, -0.52, 0], [1.9, -2.0, 1.5], "#c2410c", 0.045),
+    kit.rod([-1.9, -2.0, 1.5], [-0.95, -2.0, 1.5], "#c2410c", 0.045),
+    kit.rod([0.95, -2.0, 1.5], [1.9, -2.0, 1.5], "#c2410c", 0.045),
+    kit.label(reversed ? "−   Nguồn pin   +" : "+   Nguồn pin   −", [0, -2.95, 1.5])
   );
   return root;
 }

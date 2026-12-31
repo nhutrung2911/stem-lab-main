@@ -15,52 +15,73 @@ import useClock from "./useClock";
 const VIEW = { target: [0, 1.2, 0], direction: [0.15, 0.6, 1], size: [13, 6] };
 const SPEED = 340; // m/s trong không khí
 
-// 1 m = 0,35 đơn vị 3D
 function build3D(THREE, kit, amplitude, distance, wall, hard) {
   const root = new THREE.Group();
   const X = (m) => -5.5 + m * 0.35;
+  root.add(kit.labTable(13.8, 4.2, 0));
+
+  // Thùng loa phòng thí nghiệm vỏ gỗ/đen + màng loa nón + nón chắn bụi kim loại
   root.add(
-    kit.mesh(new THREE.BoxGeometry(13, 0.1, 3), "#e2e8f0", [0, -0.05, 0]),
-    kit.mesh(new THREE.BoxGeometry(0.7, 1.4, 1), "#334155", [X(0) - 0.4, 0.7, 0]),
-    kit
-      .mesh(
-        new THREE.CylinderGeometry(
-          0.25 + amplitude / 500,
-          0.25 + amplitude / 500,
-          0.15,
-          24
-        ),
-        "#f97316",
-        [X(0), 0.9, 0]
-      )
-      .rotateZ(Math.PI / 2),
-    kit.label("Nguồn âm", [X(0), 2.1, 0]),
-    kit.rod([X(distance), 0, 0], [X(distance), 0.9, 0], "#475569", 0.05),
-    kit.mesh(new THREE.SphereGeometry(0.22, 16, 12), "#2563eb", [
-      X(distance),
-      1,
-      0,
-    ]),
-    kit.label("Micro", [X(distance), 1.7, 0], "#1d4ed8"),
+    kit.mesh(new THREE.BoxGeometry(0.95, 1.65, 1.15), "#1e293b", [X(0) - 0.5, 0.84, 0]),
+    kit.metal(new THREE.TorusGeometry(0.38, 0.045, 12, 32), "#64748b", [X(0), 0.95, 0], 0.25).rotateY(Math.PI / 2),
     kit.mesh(
-      new THREE.BoxGeometry(0.35, 2.6, 2.6),
-      hard ? "#b91c1c" : "#a3a3a3",
-      [X(wall) + 0.2, 1.3, 0]
-    ),
+      new THREE.ConeGeometry(0.32 + amplitude / 600, 0.22, 28),
+      "#ea580c",
+      [X(0) - 0.04, 0.95, 0]
+    ).rotateZ(-Math.PI / 2),
+    kit.metal(new THREE.SphereGeometry(0.11, 16, 14), "#0f172a", [X(0) + 0.02, 0.95, 0], 0.3),
+    kit.label("Loa phát âm", [X(0) - 0.4, 2.25, 0]),
+
+    // Micro tụ điện gắn trên chân đế chrome
+    kit.metal(new THREE.CylinderGeometry(0.32, 0.38, 0.08, 24), "#334155", [X(distance), 0.04, 0], 0.3),
+    kit.metal(new THREE.CylinderGeometry(0.04, 0.04, 0.92, 14), "#cbd5e1", [X(distance), 0.5, 0], 0.18),
+    kit.metal(new THREE.CylinderGeometry(0.11, 0.09, 0.34, 18), "#1e293b", [X(distance), 1.02, 0], 0.28),
+    kit.metal(new THREE.SphereGeometry(0.18, 20, 16), "#94a3b8", [X(distance), 1.24, 0], 0.35),
+    kit.label("Micro thu âm", [X(distance), 1.85, 0], "#1d4ed8")
+  );
+
+  // Vách phản xạ cứng (tường gạch / tấm kính) HOẶC tấm mút gai tiêu âm phòng thu
+  if (hard) {
+    root.add(
+      kit.mesh(new THREE.BoxGeometry(0.38, 2.7, 2.8), "#991b1b", [X(wall) + 0.22, 1.36, 0]),
+      kit.metal(new THREE.BoxGeometry(0.42, 2.76, 0.1), "#475569", [X(wall) + 0.22, 1.36, -1.42], 0.35),
+      kit.metal(new THREE.BoxGeometry(0.42, 2.76, 0.1), "#475569", [X(wall) + 0.22, 1.36, 1.42], 0.35)
+    );
+  } else {
+    root.add(
+      kit.mesh(new THREE.BoxGeometry(0.26, 2.7, 2.8), "#334155", [X(wall) + 0.28, 1.36, 0])
+    );
+    // Các khối chóp mút tiêu âm phòng thu
+    for (let r = 0; r < 5; r += 1) {
+      for (let c = 0; c < 5; c += 1) {
+        const py = 0.36 + r * 0.5;
+        const pz = -1.0 + c * 0.5;
+        const wedge = kit.mesh(
+          new THREE.ConeGeometry(0.24, 0.35, 4),
+          "#475569",
+          [X(wall) + 0.02, py, pz]
+        );
+        wedge.rotation.z = Math.PI / 2;
+        root.add(wedge);
+      }
+    }
+  }
+  root.add(
     kit.label(
-      hard ? "Vách cứng" : "Tấm tiêu âm",
-      [X(wall), 3.1, 0],
-      hard ? "#b91c1c" : "#525252"
+      hard ? "Vách cứng phản xạ âm" : "Tấm mút gai tiêu âm",
+      [X(wall), 3.18, 0],
+      hard ? "#b91c1c" : "#475569"
     )
   );
+
   const waves = new THREE.Group();
   waves.name = "waves";
-  for (let i = 0; i < 24; i++) {
-    const ring = kit.mesh(
-      new THREE.TorusGeometry(0.8, 0.025, 8, 40),
+  for (let i = 0; i < 24; i += 1) {
+    const ring = kit.glass(
+      new THREE.TorusGeometry(0.82, 0.028, 10, 44),
       i < 16 ? "#0ea5e9" : "#f59e0b",
-      [0, 0.9, 0],
-      0.6
+      [0, 0.95, 0],
+      0.58
     );
     ring.rotation.y = Math.PI / 2;
     waves.add(ring);

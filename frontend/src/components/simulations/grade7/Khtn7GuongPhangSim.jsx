@@ -66,7 +66,12 @@ function buildReflection(THREE, kit, angle, rough) {
     return root;
   }
 
-  root.add(mesh(new THREE.BoxGeometry(11, 0.2, 4), "#bae6fd", [0, -0.1, 0]));
+  // Gương phẳng tráng bạc phản chiếu cao đặt trong khung nhôm trên bàn quang học
+  root.add(
+    kit.labTable(12, 4.8, -0.22),
+    kit.metal(new THREE.BoxGeometry(10.8, 0.16, 3.8), "#e2e8f0", [0, -0.08, 0], 0.05),
+    kit.metal(new THREE.BoxGeometry(11.1, 0.22, 4.05), "#334155", [0, -0.14, 0], 0.35)
+  );
   const board = mesh(
     new THREE.CircleGeometry(R, 64, 0, Math.PI),
     "#f1f5f9",
@@ -122,38 +127,40 @@ function buildImage(THREE, kit, distance, screen) {
   const image = [x, 2.4, 0];
 
   root.add(
-    mesh(new THREE.BoxGeometry(14.5, 0.1, 4), "#e2e8f0", [0, -0.05, 0]),
-    mesh(new THREE.BoxGeometry(0.1, 5, 3.6), "#7dd3fc", [0, 2.5, 0], 0.35),
-    label("Gương phẳng", [0, 5.4, 0]),
+    kit.labTable(15.2, 4.6, 0),
+    kit.glass(new THREE.BoxGeometry(0.12, 5.0, 3.6), "#bae6fd", [0, 2.52, 0], 0.32),
+    kit.metal(new THREE.BoxGeometry(0.18, 0.18, 3.8), "#334155", [0, 0.09, 0], 0.35),
+    kit.metal(new THREE.BoxGeometry(0.18, 0.18, 3.8), "#334155", [0, 5.06, 0], 0.35),
+    label("Tấm kính / Gương phẳng", [0, 5.5, 0]),
     mesh(new THREE.SphereGeometry(0.35, 20, 16), "#0284c7", [-7, 4, 0]),
-    label("Mắt", [-7, 4.8, 0]),
-    label(`d = ${distance} cm`, [-x / 2 - 0.2, -0.1, 2.4]),
-    label(`d' = ${distance} cm`, [x / 2 + 0.6, -0.6, 2.4])
+    label("Mắt quan sát", [-7, 4.85, 0]),
+    label(`d = ${distance} cm`, [-x / 2 - 0.2, 0.15, 2.15]),
+    label(`d' = ${distance} cm`, [x / 2 + 0.6, -0.35, 2.15])
   );
 
-  const candle = (position, opacity) => {
-    const body = mesh(
-      new THREE.CylinderGeometry(0.28, 0.28, 2, 24),
-      "#fbbf24",
-      [position, 1, 0],
-      opacity
+  const candle = (position, isVirtual) => {
+    const op = isVirtual ? 0.36 : 1;
+    // Đế nến đồng + thân nến sáp trắng ngà + ngọn lửa 3 lớp (nến thật có PointLight)
+    root.add(
+      kit.metal(new THREE.CylinderGeometry(0.46, 0.52, 0.12, 24), "#b45309", [position, 0.06, 0], 0.28),
+      mesh(new THREE.CylinderGeometry(0.27, 0.29, 1.98, 28), "#fef3c7", [position, 1.08, 0], op),
+      mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.18, 8), "#1e293b", [position, 2.12, 0], op)
     );
-    const fire = mesh(
-      new THREE.ConeGeometry(0.2, 0.55, 16),
-      "#f97316",
-      [position, 2.4, 0],
-      opacity
-    );
-    root.add(body, fire);
+    if (isVirtual) {
+      root.add(mesh(new THREE.ConeGeometry(0.18, 0.56, 16), "#f97316", [position, 2.45, 0], 0.38));
+    } else {
+      root.add(kit.flame([position, 2.18, 0], 0.95, true));
+    }
   };
-  candle(-x, 1);
+  candle(-x, false);
   if (screen) {
     root.add(
-      mesh(new THREE.BoxGeometry(0.1, 3.4, 2.4), "#ffffff", [x, 1.7, 0]),
-      label("Màn chắn: không có ảnh", [x, 4, 0], "#be123c", 0.45)
+      mesh(new THREE.BoxGeometry(0.12, 3.4, 2.5), "#f8fafc", [x, 1.75, 0]),
+      kit.metal(new THREE.BoxGeometry(0.45, 0.14, 2.6), "#334155", [x, 0.07, 0], 0.35),
+      label("Màn chắn: không hứng được ảnh", [x, 4.05, 0], "#be123c", 0.45)
     );
   } else {
-    candle(x, 0.35);
+    candle(x, true);
   }
 
   [3.8, 4.2].forEach((eyeY) => {
