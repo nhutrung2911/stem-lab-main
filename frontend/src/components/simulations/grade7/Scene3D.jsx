@@ -1,23 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { ThreeStage, disposeObject3D } from "@/components/simulations/common";
 import { createKit } from "./threeHelpers";
 
 /**
- * Lớp nối giữa bài mô phỏng Lớp 7 và ThreeStage dùng chung của nhóm.
+ * Lớp nối giữa bài mô phỏng Lớp 7 và ThreeStage (PBR RoomEnvironment) dùng chung của nhóm.
  * - build(THREE, kit) dựng mô hình; dựng lại khi hàm thay đổi (bọc useCallback).
  * - update(root, frame) chỉ di chuyển vật khi hoạt hình.
  * - view: { target, direction, size: [rộng, cao] } hoặc { auto: true, direction }.
  * - drag: { name, onDrag(point) } kéo vật có tên trên mặt phẳng z = 0.
  */
-export default function Scene3D({ build, update, frame, view, drag, label }) {
-  const latest = useRef({});
+export default function Scene3D({
+  build,
+  update,
+  frame,
+  view,
+  drag,
+  label,
+  height = 350,
+}) {
+  const snapshot = { build, update, frame, view, drag };
+  const latest = useRef(snapshot);
   const wrapperRef = useRef(null);
   const engineRef = useRef(null);
 
-  useEffect(() => {
-    latest.current = { build, update, frame, view, drag };
+  useLayoutEffect(() => {
+    latest.current = snapshot;
   });
 
   const setup = useCallback(({ THREE, scene, rootScene, camera, controls }) => {
@@ -28,27 +37,39 @@ export default function Scene3D({ build, update, frame, view, drag, label }) {
     let built, moved, updater, fitted, aspect;
 
     const fit = (current) => {
+      if (!current || !root) return;
       const half = Math.tan((camera.fov * Math.PI) / 360);
       let target, direction, far;
       if (current.auto) {
-        const sphere = new THREE.Box3().setFromObject(root).getBoundingSphere(new THREE.Sphere());
+        const sphere = new THREE.Box3()
+          .setFromObject(root)
+          .getBoundingSphere(new THREE.Sphere());
         target = sphere.center;
         direction = fitted
           ? camera.position.clone().sub(controls.target)
           : new THREE.Vector3(...current.direction);
-        far = sphere.radius / Math.sin(Math.atan(half)) / Math.min(1, camera.aspect);
+        far =
+          sphere.radius /
+          Math.sin(Math.atan(half)) /
+          Math.min(1, camera.aspect);
       } else {
         target = new THREE.Vector3(...current.target);
         direction = new THREE.Vector3(...current.direction);
-        far = Math.max(current.size[1] / 2 / half, current.size[0] / 2 / half / camera.aspect);
+        far = Math.max(
+          current.size[1] / 2 / half,
+          current.size[0] / 2 / half / camera.aspect
+        );
       }
       controls.target.copy(target);
-      camera.position.copy(target).addScaledVector(direction.normalize(), far);
+      camera.position
+        .copy(target)
+        .addScaledVector(direction.normalize(), far);
     };
 
     return {
       update() {
         const now = latest.current;
+        if (!now?.build) return;
         let rebuilt = false;
         if (now.build !== built) {
           built = now.build;
@@ -60,12 +81,20 @@ export default function Scene3D({ build, update, frame, view, drag, label }) {
           scene.add(root);
           rebuilt = true;
         }
-        if (now.update && (rebuilt || now.frame !== moved || now.update !== updater)) {
+        if (
+          now.update &&
+          (rebuilt || now.frame !== moved || now.update !== updater)
+        ) {
           moved = now.frame;
           updater = now.update;
           updater(root, moved);
         }
-        if (now.view !== fitted || camera.aspect !== aspect || (now.view.auto && rebuilt)) {
+        if (
+          now.view &&
+          (now.view !== fitted ||
+            camera.aspect !== aspect ||
+            (now.view.auto && rebuilt))
+        ) {
           fit(now.view);
           fitted = now.view;
           aspect = camera.aspect;
@@ -76,6 +105,7 @@ export default function Scene3D({ build, update, frame, view, drag, label }) {
 
   useEffect(() => {
     const element = wrapperRef.current;
+    if (!element) return undefined;
     let dragging = false;
 
     const ray = (event) => {
@@ -85,15 +115,17 @@ export default function Scene3D({ build, update, frame, view, drag, label }) {
       raycaster.setFromCamera(
         new THREE.Vector2(
           ((event.clientX - box.left) / box.width) * 2 - 1,
-          -((event.clientY - box.top) / box.height) * 2 + 1,
+          -((event.clientY - box.top) / box.height) * 2 + 1
         ),
-        camera,
+        camera
       );
       return raycaster.ray;
     };
     const down = (event) => {
       const config = latest.current.drag;
-      if (!config || event.target.tagName !== "CANVAS") return;
+      if (!config || !engineRef.current || event.target.tagName !== "CANVAS") {
+        return;
+      }
       const { scene } = engineRef.current;
       const hit = ray(event);
       const name = [config.name].flat().find((n) => {
@@ -106,7 +138,7 @@ export default function Scene3D({ build, update, frame, view, drag, label }) {
       event.target.setPointerCapture(event.pointerId);
     };
     const move = (event) => {
-      if (!dragging) return;
+      if (!dragging || !engineRef.current) return;
       const { THREE } = engineRef.current;
       const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
       const point = ray(event).intersectPlane(plane, new THREE.Vector3());
@@ -115,7 +147,9 @@ export default function Scene3D({ build, update, frame, view, drag, label }) {
     const up = () => {
       if (!dragging) return;
       dragging = false;
-      engineRef.current.controls.enabled = true;
+      if (engineRef.current) {
+        engineRef.current.controls.enabled = true;
+      }
     };
 
     // Bắt ở pha capture để chạy trước OrbitControls
@@ -133,7 +167,12 @@ export default function Scene3D({ build, update, frame, view, drag, label }) {
 
   return (
     <div ref={wrapperRef} role="img" aria-label={label} className="touch-none">
-      <ThreeStage height={380} showFloor={false} maxDistance={60} onSetup={setup} />
+      <ThreeStage
+        height={height}
+        showFloor={false}
+        maxDistance={60}
+        onSetup={setup}
+      />
     </div>
   );
 }

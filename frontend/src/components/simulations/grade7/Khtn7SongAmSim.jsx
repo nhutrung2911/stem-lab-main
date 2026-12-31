@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SimulationShell, ParamSlider, MetricCard, MetricGrid, SafetyBanner } from "@/components/simulations/common";
+import {
+  MeasurementTable,
+  MetricCard,
+  MetricGrid,
+  ParamSlider,
+  SafetyBanner,
+  SimulationShell,
+} from "@/components/simulations/common";
 import Scene3D from "./Scene3D";
 import useClock from "./useClock";
 
@@ -15,18 +22,46 @@ function build3D(THREE, kit, amplitude, distance, wall, hard) {
   root.add(
     kit.mesh(new THREE.BoxGeometry(13, 0.1, 3), "#e2e8f0", [0, -0.05, 0]),
     kit.mesh(new THREE.BoxGeometry(0.7, 1.4, 1), "#334155", [X(0) - 0.4, 0.7, 0]),
-    kit.mesh(new THREE.CylinderGeometry(0.25 + amplitude / 500, 0.25 + amplitude / 500, 0.15, 24), "#f97316", [X(0), 0.9, 0]).rotateZ(Math.PI / 2),
+    kit
+      .mesh(
+        new THREE.CylinderGeometry(
+          0.25 + amplitude / 500,
+          0.25 + amplitude / 500,
+          0.15,
+          24
+        ),
+        "#f97316",
+        [X(0), 0.9, 0]
+      )
+      .rotateZ(Math.PI / 2),
     kit.label("Nguồn âm", [X(0), 2.1, 0]),
     kit.rod([X(distance), 0, 0], [X(distance), 0.9, 0], "#475569", 0.05),
-    kit.mesh(new THREE.SphereGeometry(0.22, 16, 12), "#2563eb", [X(distance), 1, 0]),
+    kit.mesh(new THREE.SphereGeometry(0.22, 16, 12), "#2563eb", [
+      X(distance),
+      1,
+      0,
+    ]),
     kit.label("Micro", [X(distance), 1.7, 0], "#1d4ed8"),
-    kit.mesh(new THREE.BoxGeometry(0.35, 2.6, 2.6), hard ? "#b91c1c" : "#a3a3a3", [X(wall) + 0.2, 1.3, 0]),
-    kit.label(hard ? "Vách cứng" : "Tấm tiêu âm", [X(wall), 3.1, 0], hard ? "#b91c1c" : "#525252"),
+    kit.mesh(
+      new THREE.BoxGeometry(0.35, 2.6, 2.6),
+      hard ? "#b91c1c" : "#a3a3a3",
+      [X(wall) + 0.2, 1.3, 0]
+    ),
+    kit.label(
+      hard ? "Vách cứng" : "Tấm tiêu âm",
+      [X(wall), 3.1, 0],
+      hard ? "#b91c1c" : "#525252"
+    )
   );
   const waves = new THREE.Group();
   waves.name = "waves";
   for (let i = 0; i < 24; i++) {
-    const ring = kit.mesh(new THREE.TorusGeometry(0.8, 0.025, 6, 40), i < 16 ? "#0ea5e9" : "#f59e0b", [0, 0.9, 0], 0.6);
+    const ring = kit.mesh(
+      new THREE.TorusGeometry(0.8, 0.025, 8, 40),
+      i < 16 ? "#0ea5e9" : "#f59e0b",
+      [0, 0.9, 0],
+      0.6
+    );
     ring.rotation.y = Math.PI / 2;
     waves.add(ring);
   }
@@ -37,10 +72,11 @@ function build3D(THREE, kit, amplitude, distance, wall, hard) {
 
 function moveWaves(root, { time, frequency }) {
   const { start, end, hard, amplitude } = root.userData;
-  // Âm càng cao, các mặt sóng càng sít nhau (hình minh họa, không đúng tỉ lệ)
   const gap = Math.max(0.35, 220 / frequency);
   const travel = end - start;
-  root.getObjectByName("waves").children.forEach((ring, i) => {
+  const waves = root.getObjectByName("waves");
+  if (!waves) return;
+  waves.children.forEach((ring, i) => {
     const back = i >= 16;
     const s = ((back ? i - 16 : i) * gap + time * 2.5) % (16 * gap);
     ring.visible = s <= travel && (!back || hard);
@@ -55,10 +91,17 @@ function Scope({ frequency, amplitude }) {
     return `${20 + i},${75 - (amplitude / 100) * 60 * Math.sin(2 * Math.PI * frequency * t)}`;
   }).join(" ");
   return (
-    <svg viewBox="0 0 540 165" className="w-full rounded-2xl bg-slate-900" role="img" aria-label="Màn hình dao động ký">
+    <svg
+      viewBox="0 0 540 165"
+      className="w-full rounded-2xl bg-slate-900"
+      role="img"
+      aria-label="Màn hình dao động ký"
+    >
       <line x1="20" x2="520" y1="75" y2="75" stroke="#334155" />
       <polyline points={points} fill="none" stroke="#4ade80" strokeWidth="2" />
-      <text x="520" y="155" textAnchor="end" fontSize="12" fill="#94a3b8">Dao động ký: cả khung = 10 ms</text>
+      <text x="520" y="155" textAnchor="end" fontSize="12" fill="#94a3b8">
+        Dao động ký: cả khung = 10 ms
+      </text>
     </svg>
   );
 }
@@ -70,14 +113,15 @@ export default function Khtn7SongAmSim({ experiment, backHref }) {
   const [wall, setWall] = useState(20);
   const [hard, setHard] = useState(true);
   const [sound, setSound] = useState(false);
+  const [rows, setRows] = useState([]);
   const audio = useRef(null);
   const clock = useClock(3600);
 
-  const level = 80 + 20 * Math.log10(amplitude / 100) - 20 * Math.log10(distance);
+  const level =
+    80 + 20 * Math.log10(amplitude / 100) - 20 * Math.log10(distance);
   const delay = (2 * (wall - distance)) / SPEED;
   const echo = hard && delay >= 1 / 15;
 
-  // AudioContext chỉ được tạo sau khi người dùng bấm bật âm
   const toggleSound = () => {
     if (!sound && !audio.current) {
       const context = new AudioContext();
@@ -89,32 +133,57 @@ export default function Khtn7SongAmSim({ experiment, backHref }) {
       audio.current = { context, oscillator, gain };
     }
     audio.current?.context.resume();
-    setSound(!sound);
+    setSound((s) => !s);
   };
 
   useEffect(() => {
     const a = audio.current;
     if (!a) return;
-    a.oscillator.frequency.setTargetAtTime(frequency, a.context.currentTime, 0.02);
-    // Giữ âm lượng nhỏ, giảm theo khoảng cách
-    a.gain.gain.setTargetAtTime(sound ? (0.2 * (amplitude / 100)) / distance : 0, a.context.currentTime, 0.02);
+    a.oscillator.frequency.setTargetAtTime(
+      frequency,
+      a.context.currentTime,
+      0.02
+    );
+    a.gain.gain.setTargetAtTime(
+      sound ? (0.2 * (amplitude / 100)) / distance : 0,
+      a.context.currentTime,
+      0.02
+    );
   }, [sound, frequency, amplitude, distance]);
 
   useEffect(() => () => audio.current?.context.close(), []);
 
   const build = useCallback(
     (THREE, kit) => build3D(THREE, kit, amplitude, distance, wall, hard),
-    [amplitude, distance, wall, hard],
+    [amplitude, distance, wall, hard]
   );
+
+  const handleRecord = () => {
+    setRows((prev) => [
+      {
+        id: Date.now(),
+        freq: `${frequency} Hz`,
+        ampDist: `${amplitude}% • d = ${distance} m`,
+        level: `${level.toFixed(1)} dB`,
+        echo: !hard
+          ? "Tiêu âm (không vang)"
+          : echo
+            ? `Có tiếng vang (${delay.toFixed(3)} s)`
+            : `Chưa đủ 1/15 s (${delay.toFixed(3)} s)`,
+      },
+      ...prev,
+    ]);
+  };
 
   return (
     <SimulationShell
       title={experiment.title}
-      subtitle={experiment.description}
-      badge="KHTN 7"
+      subtitle="Phòng thí nghiệm Sóng âm 3D: quan sát sự lan truyền, phản xạ sóng âm kèm dao động ký để phân biệt tần số (độ cao) và biên độ – khoảng cách (độ to)."
+      badge="KHTN 7 • Sóng âm 3D"
       backHref={backHref}
       isRunning={clock.running}
       onToggleRun={clock.toggle}
+      onRecord={handleRecord}
       onReset={() => {
         clock.reset();
         setSound(false);
@@ -127,36 +196,120 @@ export default function Khtn7SongAmSim({ experiment, backHref }) {
       safetyNote={experiment.safetyNote}
       controls={
         <>
-          <button type="button" onClick={toggleSound} className="w-full cursor-pointer rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold">
-            {sound ? "🔇 Tắt tiếng (Mute)" : "🔊 Bật âm thanh"}
+          <button
+            type="button"
+            onClick={toggleSound}
+            className={`w-full cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold ${
+              sound
+                ? "border-primary bg-secondary-light text-primary-dark"
+                : "border-border bg-background text-text-secondary"
+            }`}
+          >
+            {sound ? "🔇 Tắt âm thanh (Mute)" : "🔊 Bật âm thanh thử nghiệm"}
           </button>
-          <ParamSlider label="Tần số" symbol="f" value={frequency} min={100} max={1000} step={20} unit="Hz" onChange={setFrequency} />
-          <ParamSlider label="Biên độ nguồn" value={amplitude} min={10} max={100} step={10} unit="%" onChange={setAmplitude} />
-          <ParamSlider label="Khoảng cách đến micro" value={distance} min={1} max={10} unit="m" onChange={setDistance} />
-          <ParamSlider label="Khoảng cách đến vách" value={wall} min={11} max={30} unit="m" onChange={setWall} />
-          <label className="flex items-center gap-2 text-xs font-semibold">
-            <input type="checkbox" checked={hard} onChange={(e) => setHard(e.target.checked)} />
-            Dùng vách cứng phản xạ âm
+          <ParamSlider
+            label="Tần số dao động"
+            symbol="f"
+            value={frequency}
+            min={100}
+            max={1000}
+            step={20}
+            unit="Hz"
+            onChange={setFrequency}
+          />
+          <ParamSlider
+            label="Biên độ nguồn âm"
+            value={amplitude}
+            min={10}
+            max={100}
+            step={10}
+            unit="%"
+            onChange={setAmplitude}
+          />
+          <ParamSlider
+            label="Khoảng cách đến micro"
+            value={distance}
+            min={1}
+            max={10}
+            unit="m"
+            onChange={setDistance}
+          />
+          <ParamSlider
+            label="Khoảng cách đến vách phản xạ"
+            value={wall}
+            min={11}
+            max={30}
+            unit="m"
+            onChange={setWall}
+          />
+          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-text-primary">
+            <input
+              type="checkbox"
+              checked={hard}
+              onChange={(e) => setHard(e.target.checked)}
+              className="accent-primary"
+            />
+            Dùng vách cứng phản xạ âm (bỏ chọn: tấm tiêu âm)
           </label>
         </>
       }
       metrics={
         <MetricGrid columns={3}>
-          <MetricCard label="Độ cao" value={frequency} unit="Hz" tone="violet" subtext="Tần số càng lớn, âm càng cao" />
-          <MetricCard label="Độ to tại micro" value={level.toFixed(1)} unit="dB" tone="orange" subtext="Số liệu mô hình" />
-          <MetricCard label="Âm phản xạ đến trễ" value={hard ? delay.toFixed(3) : "—"} unit="s" tone="sky" subtext={echo ? "Nghe được tiếng vang" : "Không nghe tiếng vang"} />
+          <MetricCard
+            label="Độ cao (Tần số)"
+            symbol="f"
+            value={frequency}
+            unit="Hz"
+            tone="violet"
+            subtext="Tần số càng lớn, âm càng bổng"
+          />
+          <MetricCard
+            label="Độ to tại micro"
+            value={level.toFixed(1)}
+            unit="dB"
+            tone="orange"
+            subtext="Giảm khi tăng khoảng cách"
+          />
+          <MetricCard
+            label="Âm phản xạ đến trễ"
+            value={hard ? delay.toFixed(3) : "—"}
+            unit="s"
+            tone={echo ? "primary" : "sky"}
+            subtext={echo ? "Nghe được tiếng vang (≥ 1/15 s)" : "Không nghe tiếng vang"}
+          />
         </MetricGrid>
       }
       bottomPanel={
-        <>
+        <div className="space-y-4">
           <Scope frequency={frequency} amplitude={amplitude} />
-          <SafetyBanner variant="info">
-            Biên độ nguồn là dao động của nguồn; độ to tại micro còn giảm theo khoảng cách. Tai nghe được tiếng vang khi âm phản xạ đến sau âm trực tiếp ít nhất 1/15 s.
+          <SafetyBanner variant="info" title="Phân biệt biên độ, độ to và tiếng vang">
+            Biên độ là độ lệch lớn nhất của nguồn âm; độ to tại tai (dB) còn
+            giảm khi tăng khoảng cách tới nguồn. Tai nghe được tiếng vang khi âm
+            phản xạ đến sau âm trực tiếp ít nhất 1/15 giây.
           </SafetyBanner>
-        </>
+          <MeasurementTable
+            columns={[
+              { key: "freq", label: "Tần số f", align: "center" },
+              { key: "ampDist", label: "Biên độ & vị trí" },
+              { key: "level", label: "Độ to (dB)", align: "right" },
+              { key: "echo", label: "Phản xạ / Tiếng vang" },
+            ]}
+            rows={rows}
+            onRemoveRow={(id) =>
+              setRows((prev) => prev.filter((r) => r.id !== id))
+            }
+            onClear={() => setRows([])}
+          />
+        </div>
       }
     >
-      <Scene3D build={build} update={moveWaves} frame={{ time: clock.time, frequency }} view={VIEW} label="Mô hình 3D truyền âm và phản xạ âm" />
+      <Scene3D
+        build={build}
+        update={moveWaves}
+        frame={{ time: clock.time, frequency }}
+        view={VIEW}
+        label="Mô hình 3D truyền âm và phản xạ âm"
+      />
     </SimulationShell>
   );
 }

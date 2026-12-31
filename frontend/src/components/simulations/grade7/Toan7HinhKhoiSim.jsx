@@ -1,20 +1,51 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
-  SimulationShell,
-  ParamSlider,
+  MeasurementTable,
   MetricCard,
   MetricGrid,
+  ParamSlider,
   SafetyBanner,
+  SimulationShell,
 } from "@/components/simulations/common";
 import Scene3D from "./Scene3D";
 
 const SHAPES = [
-  { id: "hop", title: "Hình hộp chữ nhật", description: "6 mặt đều là hình chữ nhật, 8 đỉnh, 12 cạnh.", params: { a: "Chiều dài", b: "Chiều rộng", h: "Chiều cao" } },
-  { id: "lap-phuong", title: "Hình lập phương", description: "6 mặt là các hình vuông bằng nhau, 8 đỉnh, 12 cạnh.", params: { a: "Cạnh" } },
-  { id: "tam-giac", title: "Lăng trụ đứng tam giác", description: "2 đáy tam giác, 3 mặt bên chữ nhật, 6 đỉnh, 9 cạnh.", params: { a: "Cạnh đáy a", b: "Cạnh đáy b", c: "Cạnh đáy c", h: "Chiều cao" } },
-  { id: "tu-giac", title: "Lăng trụ đứng tứ giác", description: "Đáy là hình thang cân, 4 mặt bên chữ nhật, 8 đỉnh, 12 cạnh.", params: { a: "Đáy lớn", b: "Đáy nhỏ", c: "Cạnh bên đáy", h: "Chiều cao" } },
+  {
+    id: "hop",
+    title: "Hình hộp chữ nhật",
+    description: "6 mặt đều là hình chữ nhật, 8 đỉnh, 12 cạnh.",
+    params: { a: "Chiều dài", b: "Chiều rộng", h: "Chiều cao" },
+  },
+  {
+    id: "lap-phuong",
+    title: "Hình lập phương",
+    description: "6 mặt là các hình vuông bằng nhau, 8 đỉnh, 12 cạnh.",
+    params: { a: "Độ dài cạnh" },
+  },
+  {
+    id: "tam-giac",
+    title: "Lăng trụ đứng tam giác",
+    description: "2 đáy tam giác, 3 mặt bên chữ nhật, 6 đỉnh, 9 cạnh.",
+    params: {
+      a: "Cạnh đáy a",
+      b: "Cạnh đáy b",
+      c: "Cạnh đáy c",
+      h: "Chiều cao",
+    },
+  },
+  {
+    id: "tu-giac",
+    title: "Lăng trụ đứng tứ giác",
+    description: "Đáy là hình thang cân, 4 mặt bên chữ nhật, 8 đỉnh, 12 cạnh.",
+    params: {
+      a: "Đáy lớn",
+      b: "Đáy nhỏ",
+      c: "Cạnh bên đáy",
+      h: "Chiều cao",
+    },
+  },
 ];
 
 const DEFAULTS = {
@@ -24,26 +55,41 @@ const DEFAULTS = {
   "tu-giac": { a: 6, b: 3, c: 3, h: 5 },
 };
 
-const STEPS = [
-  "Chọn một hình khối và kéo chuột để xoay, đếm đỉnh, cạnh, mặt.",
-  "Kéo thanh «Mở phẳng» để xem hình khai triển.",
-  "So sánh mặt bên (màu xanh) với hai mặt đáy (màu cam).",
-  "Đổi kích thước và kiểm tra S_xq, S_tp, V.",
-];
-
-// Các đỉnh đáy [x, z] theo thứ tự vòng quanh; null nếu không dựng được đáy
 function basePolygon(shape, { a, b, c }) {
-  if (shape === "hop") return [[0, 0], [a, 0], [a, b], [0, b]];
-  if (shape === "lap-phuong") return [[0, 0], [a, 0], [a, a], [0, a]];
+  if (shape === "hop") {
+    return [
+      [0, 0],
+      [a, 0],
+      [a, b],
+      [0, b],
+    ];
+  }
+  if (shape === "lap-phuong") {
+    return [
+      [0, 0],
+      [a, 0],
+      [a, a],
+      [0, a],
+    ];
+  }
   if (shape === "tam-giac") {
     if (a + b <= c || a + c <= b || b + c <= a) return null;
     const x = (a * a + c * c - b * b) / (2 * a);
-    return [[0, 0], [a, 0], [x, Math.sqrt(c * c - x * x)]];
+    return [
+      [0, 0],
+      [a, 0],
+      [x, Math.sqrt(c * c - x * x)],
+    ];
   }
   const d = (a - b) / 2;
   if (c <= Math.abs(d)) return null;
   const k = Math.sqrt(c * c - d * d);
-  return [[0, 0], [a, 0], [a - d, k], [d, k]];
+  return [
+    [0, 0],
+    [a, 0],
+    [a - d, k],
+    [d, k],
+  ];
 }
 
 function measure(points, h) {
@@ -59,7 +105,6 @@ function measure(points, h) {
   return { perimeter, base, side, total: side + 2 * base, volume: base * h };
 }
 
-// Dựng các mặt với bản lề: t = 0 là khối kín, t = 1 là hình khai triển phẳng
 function buildPrism(THREE, points, h) {
   const root = new THREE.Group();
   const hinges = [];
@@ -70,19 +115,28 @@ function buildPrism(THREE, points, h) {
 
   const face = (vertices, color) => {
     const geometry = new THREE.BufferGeometry().setFromPoints(
-      vertices.map((v) => new THREE.Vector3(...v)),
+      vertices.map((v) => new THREE.Vector3(...v))
     );
     geometry.setIndex(vertices.slice(2).flatMap((_, i) => [0, i + 1, i + 2]));
     geometry.computeVertexNormals();
     const mesh = new THREE.Mesh(
       geometry,
-      new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+      new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.35,
+        metalness: 0.1,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+      })
     );
     mesh.add(
       new THREE.LineLoop(
-        new THREE.BufferGeometry().setFromPoints(vertices.map((v) => new THREE.Vector3(...v))),
-        new THREE.LineBasicMaterial({ color: 0x1e293b }),
-      ),
+        new THREE.BufferGeometry().setFromPoints(
+          vertices.map((v) => new THREE.Vector3(...v))
+        ),
+        new THREE.LineBasicMaterial({ color: 0x1e293b })
+      )
     );
     return mesh;
   };
@@ -102,12 +156,21 @@ function buildPrism(THREE, points, h) {
     turn.position.set(mx, 0, mz);
     turn.rotation.y = Math.atan2(nx, nz);
     const hinge = new THREE.Group();
-    hinge.add(face([[-len / 2, 0, 0], [len / 2, 0, 0], [len / 2, h, 0], [-len / 2, h, 0]], 0x34d399));
+    hinge.add(
+      face(
+        [
+          [-len / 2, 0, 0],
+          [len / 2, 0, 0],
+          [len / 2, h, 0],
+          [-len / 2, h, 0],
+        ],
+        0x34d399
+      )
+    );
     turn.add(hinge);
     root.add(turn);
     hinges.push(hinge);
 
-    // Đáy trên gắn bản lề vào mặt bên đầu tiên
     if (i === 0) {
       const lid = new THREE.Group();
       lid.position.y = h;
@@ -118,15 +181,18 @@ function buildPrism(THREE, points, h) {
             0,
             (x - mx) * nx + (z - mz) * nz,
           ]),
-          0xfb923c,
-        ),
+          0xfb923c
+        )
       );
       hinge.add(lid);
       hinges.push(lid);
     }
   });
 
-  const unfold = (t) => hinges.forEach((g) => (g.rotation.x = (t * Math.PI) / 2));
+  const unfold = (t) =>
+    hinges.forEach((g) => {
+      g.rotation.x = (t * Math.PI) / 2;
+    });
   return { root, unfold };
 }
 
@@ -140,7 +206,7 @@ function Stage({ points, h, t, label }) {
       unfold(t);
       return root;
     },
-    [points, h, t],
+    [points, h, t]
   );
   return <Scene3D build={build} view={VIEW} label={label} />;
 }
@@ -151,26 +217,44 @@ export default function Toan7HinhKhoiSim({ experiment, backHref }) {
   const [shape, setShape] = useState("hop");
   const [sizes, setSizes] = useState(DEFAULTS);
   const [open, setOpen] = useState(0);
-  const [step, setStep] = useState(0);
+  const [rows, setRows] = useState([]);
 
   const config = SHAPES.find((s) => s.id === shape);
   const size = sizes[shape];
   const h = shape === "lap-phuong" ? size.a : size.h;
-  // Chỉ tạo lại mảng đỉnh khi kích thước đổi
-  const [cache, setCache] = useState({ size, points: basePolygon(shape, size) });
-  if (cache.size !== size) setCache({ size, points: basePolygon(shape, size) });
-  const { points } = cache;
-  const result = points && measure(points, h);
+  const points = useMemo(() => basePolygon(shape, size), [shape, size]);
+  const result = points ? measure(points, h) : null;
+
+  const handleRecord = () => {
+    if (!result) return;
+    setRows((prev) => [
+      {
+        id: Date.now(),
+        shape: config.title,
+        sxq: `${fmt(result.side)} cm²`,
+        stp: `${fmt(result.total)} cm²`,
+        vol: `${fmt(result.volume)} cm³`,
+      },
+      ...prev,
+    ]);
+  };
 
   const card = (label, symbol, value, unit, subtext, tone) => (
-    <MetricCard label={label} symbol={symbol} value={result ? fmt(value) : "—"} unit={unit} subtext={subtext} tone={tone} />
+    <MetricCard
+      label={label}
+      symbol={symbol}
+      value={result ? fmt(value) : "—"}
+      unit={unit}
+      subtext={subtext}
+      tone={tone}
+    />
   );
 
   return (
     <SimulationShell
       title={experiment.title}
-      subtitle={experiment.description}
-      badge="Toán 7"
+      subtitle="Phòng thí nghiệm Hình khối 3D: xoay 360° và kéo thanh mở phẳng hình khai triển 2D để kiểm chứng diện tích xung quanh S_xq, diện tích toàn phần S_tp và thể tích V."
+      badge="Toán 7 • Hình khối 3D"
       backHref={backHref}
       activities={SHAPES}
       activeActivityId={shape}
@@ -178,24 +262,50 @@ export default function Toan7HinhKhoiSim({ experiment, backHref }) {
         setShape(id);
         setOpen(0);
       }}
+      onRecord={handleRecord}
       onReset={() => {
         setSizes(DEFAULTS);
         setOpen(0);
-        setStep(0);
       }}
-      steps={STEPS}
-      currentStep={step}
-      onSelectStep={setStep}
       metrics={
         <MetricGrid columns={3}>
-          {card("Diện tích xung quanh", "S_xq", result?.side, "cm²", result && `C đáy × h = ${fmt(result.perimeter)} × ${fmt(h)}`, "primary")}
-          {card("Diện tích toàn phần", "S_tp", result?.total, "cm²", result && `S_xq + 2 × ${fmt(result.base)}`, "orange")}
-          {card("Thể tích", "V", result?.volume, "cm³", result && `S đáy × h = ${fmt(result.base)} × ${fmt(h)}`, "sky")}
+          {card(
+            "Diện tích xung quanh",
+            "S_xq",
+            result?.side,
+            "cm²",
+            result && `C_đáy × h = ${fmt(result.perimeter)} × ${fmt(h)}`,
+            "primary"
+          )}
+          {card(
+            "Diện tích toàn phần",
+            "S_tp",
+            result?.total,
+            "cm²",
+            result && `S_xq + 2 × ${fmt(result.base)}`,
+            "orange"
+          )}
+          {card(
+            "Thể tích",
+            "V",
+            result?.volume,
+            "cm³",
+            result && `S_đáy × h = ${fmt(result.base)} × ${fmt(h)}`,
+            "sky"
+          )}
         </MetricGrid>
       }
       controls={
         <>
-          <ParamSlider label="Mở phẳng" value={open} min={0} max={100} step={5} unit="%" onChange={setOpen} />
+          <ParamSlider
+            label="Mở phẳng hình khai triển 2D"
+            value={open}
+            min={0}
+            max={100}
+            step={5}
+            unit="%"
+            onChange={setOpen}
+          />
           {Object.entries(config.params).map(([key, label]) => (
             <ParamSlider
               key={`${shape}-${key}`}
@@ -206,26 +316,53 @@ export default function Toan7HinhKhoiSim({ experiment, backHref }) {
               max={8}
               step={0.5}
               unit="cm"
-              onChange={(v) => setSizes((all) => ({ ...all, [shape]: { ...all[shape], [key]: v } }))}
+              onChange={(v) =>
+                setSizes((all) => ({
+                  ...all,
+                  [shape]: { ...all[shape], [key]: v },
+                }))
+              }
             />
           ))}
         </>
       }
       bottomPanel={
-        points ? (
-          <SafetyBanner variant="info">
-            Mặt bên màu xanh, hai mặt đáy màu cam. S_xq chỉ tính các mặt màu xanh.
-          </SafetyBanner>
-        ) : (
-          <SafetyBanner variant="warning" title="Không dựng được đáy">
-            {shape === "tam-giac"
-              ? "Mỗi cạnh của tam giác phải nhỏ hơn tổng hai cạnh còn lại."
-              : "Cạnh bên đáy phải lớn hơn một nửa hiệu hai đáy."}
-          </SafetyBanner>
-        )
+        <div className="space-y-4">
+          {points ? (
+            <SafetyBanner variant="info" title="Phân biệt mặt bên và mặt đáy">
+              Các mặt bên tô màu xanh lá, hai mặt đáy tô màu cam. Diện tích xung
+              quanh S_xq chỉ cộng diện tích các mặt bên màu xanh (không gồm hai
+              mặt đáy).
+            </SafetyBanner>
+          ) : (
+            <SafetyBanner variant="warning" title="Không dựng được đa giác đáy">
+              {shape === "tam-giac"
+                ? "Mỗi cạnh của tam giác phải nhỏ hơn tổng hai cạnh còn lại."
+                : "Cạnh bên hình thang cân phải lớn hơn một nửa hiệu hai đáy."}
+            </SafetyBanner>
+          )}
+          <MeasurementTable
+            columns={[
+              { key: "shape", label: "Hình khối" },
+              { key: "sxq", label: "S_xq", align: "right" },
+              { key: "stp", label: "S_tp", align: "right" },
+              { key: "vol", label: "Thể tích V", align: "right" },
+            ]}
+            rows={rows}
+            onRemoveRow={(id) =>
+              setRows((prev) => prev.filter((r) => r.id !== id))
+            }
+            onClear={() => setRows([])}
+          />
+        </div>
       }
     >
-      <Stage points={points} h={h} t={open / 100} label={`Mô hình 3D: ${config.title}`} />
+      <Stage
+        points={points}
+        h={h}
+        t={open / 100}
+        label={`Mô hình 3D: ${config.title}`}
+      />
     </SimulationShell>
   );
 }

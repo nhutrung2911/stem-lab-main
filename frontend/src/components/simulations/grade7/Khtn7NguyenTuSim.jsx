@@ -2,10 +2,11 @@
 
 import { useCallback, useState } from "react";
 import {
-  SimulationShell,
+  MeasurementTable,
   MetricCard,
   MetricGrid,
   SafetyBanner,
+  SimulationShell,
 } from "@/components/simulations/common";
 import Scene3D from "./Scene3D";
 
@@ -24,32 +25,35 @@ const PARTICLES = [
   { key: "e", label: "Electron (−1)", max: 20, color: "#2563eb" },
 ];
 
-const STEPS = [
-  "Thêm proton vào hạt nhân để chọn nguyên tố.",
-  "Thêm neutron và quan sát khối lượng nguyên tử.",
-  "Thêm electron cho đến khi nguyên tử trung hòa.",
-  "Xoay mô hình, đếm số electron trên từng lớp.",
-];
-
-// Số electron trên mỗi lớp với tối đa 20 electron
 const shellsOf = (e) =>
-  [Math.min(e, 2), Math.min(Math.max(e - 2, 0), 8), Math.min(Math.max(e - 10, 0), 8), Math.max(e - 18, 0)]
-    .filter((count) => count > 0);
+  [
+    Math.min(e, 2),
+    Math.min(Math.max(e - 2, 0), 8),
+    Math.min(Math.max(e - 10, 0), 8),
+    Math.max(e - 18, 0),
+  ].filter((count) => count > 0);
 
 function buildAtom(THREE, p, n, e) {
   const root = new THREE.Group();
-  const ball = new THREE.SphereGeometry(1, 20, 16);
+  const ball = new THREE.SphereGeometry(1, 24, 18);
   const material = Object.fromEntries(
-    PARTICLES.map((x) => [x.key, new THREE.MeshLambertMaterial({ color: x.color })]),
+    PARTICLES.map((x) => [
+      x.key,
+      new THREE.MeshStandardMaterial({
+        color: x.color,
+        roughness: 0.25,
+        metalness: 0.2,
+      }),
+    ])
   );
   const add = (key, radius, position) => {
     const mesh = new THREE.Mesh(ball, material[key]);
     mesh.scale.setScalar(radius);
     mesh.position.copy(position);
+    mesh.castShadow = true;
     root.add(mesh);
   };
 
-  // Xếp xen kẽ proton và neutron thành một cụm cầu
   const total = p + n;
   let protons = 0;
   for (let i = 0; i < total; i++) {
@@ -58,25 +62,32 @@ function buildAtom(THREE, p, n, e) {
     const y = 1 - (2 * (i + 0.5)) / total;
     const angle = i * 2.39996;
     const r = Math.sqrt(1 - y * y);
-    const distance = total === 1 ? 0 : 0.42 * Math.cbrt(total) * Math.cbrt((i + 1) / total);
+    const distance =
+      total === 1 ? 0 : 0.42 * Math.cbrt(total) * Math.cbrt((i + 1) / total);
     add(
       isProton ? "p" : "n",
       0.34,
-      new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r).multiplyScalar(distance),
+      new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r).multiplyScalar(
+        distance
+      )
     );
   }
 
   shellsOf(e).forEach((count, k) => {
     const radius = 2.6 + k * 1.25;
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(radius, 0.025, 8, 96),
-      new THREE.MeshBasicMaterial({ color: 0x64748b }),
+      new THREE.TorusGeometry(radius, 0.025, 10, 96),
+      new THREE.MeshStandardMaterial({ color: "#64748b", roughness: 0.4 })
     );
     ring.rotation.x = Math.PI / 2;
     root.add(ring);
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2 + k * 0.4;
-      add("e", 0.22, new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius));
+      add(
+        "e",
+        0.22,
+        new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius)
+      );
     }
   });
 
@@ -95,8 +106,16 @@ function AtomStage({ p, n, e, onDropParticle }) {
         event.preventDefault();
         onDropParticle(event.dataTransfer.getData("text/plain"));
       }}
+      className="space-y-2"
     >
-      <Scene3D build={build} view={VIEW} label={`Mô hình 3D: ${p} proton, ${n} neutron, ${e} electron`} />
+      <Scene3D
+        build={build}
+        view={VIEW}
+        label={`Mô hình 3D: ${p} proton, ${n} neutron, ${e} electron`}
+      />
+      <p className="text-center text-xs text-text-muted">
+        Đỏ: proton (+1) • Xám: neutron (0) • Xanh dương: electron (−1). Có thể kéo thả hạt trực tiếp vào khung 3D.
+      </p>
     </div>
   );
 }
@@ -105,7 +124,7 @@ const START = { p: 6, n: 6, e: 6 };
 
 export default function Khtn7NguyenTuSim({ experiment, backHref }) {
   const [atom, setAtom] = useState(START);
-  const [step, setStep] = useState(0);
+  const [rows, setRows] = useState([]);
   const { p, n, e } = atom;
   const element = ELEMENTS[p - 1];
   const charge = p - e;
@@ -113,7 +132,10 @@ export default function Khtn7NguyenTuSim({ experiment, backHref }) {
   const change = (key, delta) => {
     const particle = PARTICLES.find((x) => x.key === key);
     if (!particle) return;
-    setAtom((old) => ({ ...old, [key]: Math.min(particle.max, Math.max(0, old[key] + delta)) }));
+    setAtom((old) => ({
+      ...old,
+      [key]: Math.min(particle.max, Math.max(0, old[key] + delta)),
+    }));
   };
 
   const state = !p
@@ -122,38 +144,74 @@ export default function Khtn7NguyenTuSim({ experiment, backHref }) {
       ? "Nguyên tử trung hòa về điện (số p = số e)."
       : `Đây là ion ${charge > 0 ? "dương" : "âm"} vì số p khác số e.`;
 
+  const handleRecord = () => {
+    if (!p) return;
+    setRows((prev) => [
+      {
+        id: Date.now(),
+        element: `${element[0]} – ${element[1]} (Z = ${p})`,
+        counts: `${p}p / ${n}n / ${e}e`,
+        shells: shellsOf(e).join(" / ") || "0",
+        mass: `${p + n} amu`,
+      },
+      ...prev,
+    ]);
+  };
+
   return (
     <SimulationShell
       title={experiment.title}
-      subtitle={experiment.description}
-      badge="KHTN 7"
+      subtitle="Phòng thí nghiệm Nguyên tử 3D: lắp ráp hạt nhân (proton, neutron) và phân bố lớp vỏ electron cho 20 nguyên tố đầu (Z ≤ 20) theo mô hình trực quan Rutherford – Bohr."
+      badge="KHTN 7 • Nguyên tử 3D"
       backHref={backHref}
-      onReset={() => {
-        setAtom(START);
-        setStep(0);
-      }}
-      steps={STEPS}
-      currentStep={step}
-      onSelectStep={setStep}
+      onRecord={handleRecord}
+      onReset={() => setAtom(START)}
       safetyNote={experiment.safetyNote}
       safetyVariant="info"
       metrics={
         <MetricGrid columns={4}>
-          <MetricCard label="Nguyên tố" symbol={element?.[0]} value={element?.[1] ?? "—"} tone="primary" subtext={p ? `Số hiệu Z = ${p}` : undefined} />
-          <MetricCard label="Điện tích hạt nhân" value={p ? `+${p}` : "0"} tone="rose" />
-          <MetricCard label="Khối lượng" value={p + n} unit="amu" tone="violet" subtext="≈ số p + số n" />
-          <MetricCard label="Electron theo lớp" value={shellsOf(e).join(" / ") || "0"} tone="sky" />
+          <MetricCard
+            label="Nguyên tố"
+            symbol={element?.[0]}
+            value={element?.[1] ?? "—"}
+            tone="primary"
+            subtext={p ? `Số hiệu Z = ${p}` : undefined}
+          />
+          <MetricCard
+            label="Điện tích hạt nhân"
+            value={p ? `+${p}` : "0"}
+            tone="rose"
+          />
+          <MetricCard
+            label="Khối lượng xấp xỉ"
+            value={p + n}
+            unit="amu"
+            tone="violet"
+            subtext="≈ số p + số n"
+          />
+          <MetricCard
+            label="Electron theo lớp"
+            value={shellsOf(e).join(" / ") || "0"}
+            tone="sky"
+          />
         </MetricGrid>
       }
-      controlsTitle="Các hạt cấu tạo"
+      controlsTitle="Các hạt cấu tạo nguyên tử"
       controls={
         <>
-          <p className="text-xs text-text-muted">Kéo hạt thả vào mô hình, hoặc bấm + / −.</p>
+          <p className="text-xs text-text-muted">
+            Kéo thả hạt vào khung 3D hoặc bấm + / − để thay đổi số hạt.
+          </p>
           {PARTICLES.map((particle) => (
-            <div key={particle.key} className="flex items-center gap-2 rounded-xl border border-border/80 bg-background/70 p-2">
+            <div
+              key={particle.key}
+              className="flex items-center gap-2 rounded-xl border border-border/80 bg-background/70 p-2"
+            >
               <span
                 draggable
-                onDragStart={(event) => event.dataTransfer.setData("text/plain", particle.key)}
+                onDragStart={(event) =>
+                  event.dataTransfer.setData("text/plain", particle.key)
+                }
                 className="h-7 w-7 shrink-0 cursor-grab rounded-full"
                 style={{ background: particle.color }}
                 title={`Kéo ${particle.label} vào mô hình`}
@@ -174,15 +232,17 @@ export default function Khtn7NguyenTuSim({ experiment, backHref }) {
               ))}
             </div>
           ))}
-          <label className="block text-xs font-semibold">
-            Chọn nhanh nguyên tố
+          <div>
+            <label className="block text-xs font-bold text-text-primary">
+              Chọn nhanh nguyên tố (Z = 1 ÷ 20)
+            </label>
             <select
               value={p || ""}
               onChange={(event) => {
                 const z = Number(event.target.value);
                 if (z) setAtom({ p: z, n: ELEMENTS[z - 1][2], e: z });
               }}
-              className="mt-1 w-full rounded-lg border border-border bg-surface p-2"
+              className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-text-primary"
             >
               <option value="">—</option>
               {ELEMENTS.map(([symbol, name], i) => (
@@ -191,15 +251,31 @@ export default function Khtn7NguyenTuSim({ experiment, backHref }) {
                 </option>
               ))}
             </select>
-          </label>
+          </div>
         </>
       }
-      bottomPanel={<SafetyBanner variant="info" title="Trạng thái">{state}</SafetyBanner>}
+      bottomPanel={
+        <div className="space-y-4">
+          <SafetyBanner variant="info" title="Trạng thái điện tích">
+            {state}
+          </SafetyBanner>
+          <MeasurementTable
+            columns={[
+              { key: "element", label: "Nguyên tố" },
+              { key: "counts", label: "Hạt (p / n / e)", align: "center" },
+              { key: "shells", label: "Phân bố lớp e", align: "center" },
+              { key: "mass", label: "Khối lượng", align: "right" },
+            ]}
+            rows={rows}
+            onRemoveRow={(id) =>
+              setRows((prev) => prev.filter((r) => r.id !== id))
+            }
+            onClear={() => setRows([])}
+          />
+        </div>
+      }
     >
       <AtomStage p={p} n={n} e={e} onDropParticle={(key) => change(key, 1)} />
-      <p className="text-center text-xs text-text-muted">
-        Đỏ: proton • Xám: neutron • Xanh: electron.
-      </p>
     </SimulationShell>
   );
 }

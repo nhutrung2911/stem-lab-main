@@ -8,12 +8,18 @@ export default function useClock(max, speed = 1) {
   const [running, setRunning] = useState(false);
 
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => setTime((t) => Math.min(max, t + speed / 20)), 50);
+    if (!running) return undefined;
+    const timer = setInterval(() => {
+      setTime((t) => {
+        const next = Math.min(max, t + speed / 20);
+        if (next >= max) {
+          setRunning(false);
+        }
+        return next;
+      });
+    }, 50);
     return () => clearInterval(timer);
   }, [running, max, speed]);
-
-  if (running && time >= max) setRunning(false);
 
   return {
     time,
