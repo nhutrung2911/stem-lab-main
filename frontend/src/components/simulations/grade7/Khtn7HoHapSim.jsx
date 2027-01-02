@@ -269,7 +269,63 @@ export default function Khtn7HoHapSim({ experiment, backHref }) {
         </div>
       }
     >
-      <Scene3D build={build} view={VIEW} label="Mô hình 3D hô hấp tế bào" />
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+        <div className="md:col-span-8">
+          <Scene3D build={build} view={VIEW} label="Mô hình 3D hô hấp tế bào" />
+        </div>
+
+        {/* Cận cảnh mẫu vật thật trong hai bình đối chứng */}
+        <div className="flex flex-col justify-between gap-2.5 rounded-2xl border border-slate-200 bg-slate-900 p-3 md:col-span-4">
+          <p className="text-center text-[11px] font-bold uppercase tracking-wide text-slate-300">
+            Cận cảnh mẫu hạt thực nghiệm
+          </p>
+
+          <div className="overflow-hidden rounded-xl border border-emerald-500/40 bg-slate-950">
+            <div
+              role="img"
+              aria-label="Ảnh cận cảnh hạt đậu xanh đang nảy mầm"
+              className="h-28 w-full bg-cover bg-center"
+              style={{
+                backgroundImage:
+                  "url('/images/simulations/germinating-mung-beans.jpg')",
+              }}
+            />
+            <div className="flex items-center justify-between px-2.5 py-1.5 text-[11px]">
+              <span className="font-bold text-emerald-400">
+                Bình A: Hạt sống nảy mầm
+              </span>
+              <span className="font-extrabold text-white">
+                {isHeat
+                  ? `${aliveTemp.toFixed(1)} °C`
+                  : aliveTurbid
+                    ? "CO₂: Đục"
+                    : "Đang ủ"}
+              </span>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-950">
+            <div
+              role="img"
+              aria-label="Mẫu đối chứng hạt đậu đã luộc chín"
+              className="h-24 w-full bg-cover bg-center"
+              style={{
+                backgroundImage:
+                  "url('/images/simulations/germinating-mung-beans.jpg')",
+                filter: "grayscale(0.88) sepia(0.35) brightness(0.78)",
+              }}
+            />
+            <div className="flex items-center justify-between px-2.5 py-1.5 text-[11px]">
+              <span className="font-semibold text-slate-400">
+                Bình B: Hạt luộc chín
+              </span>
+              <span className="font-bold text-slate-300">
+                {isHeat ? "25.0 °C" : "Trong suốt"}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
     </SimulationShell>
   );
 }

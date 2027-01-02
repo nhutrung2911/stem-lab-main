@@ -727,13 +727,106 @@ export default function Khtn6ViKhuanNguyenSinhSim({ experiment }) {
         </div>
       }
     >
-      <ThreeStage
-        sceneKey={activityId}
-        height={340}
-        cameraPosition={[0, 2.9, 2.8]}
-        cameraTarget={[0, 0.24, 0]}
-        onSetup={setupThreeScene}
-      />
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+        <div className="md:col-span-8">
+          <ThreeStage
+            sceneKey={activityId}
+            height={340}
+            cameraPosition={[0, 2.9, 2.8]}
+            cameraTarget={[0, 0.24, 0]}
+            onSetup={setupThreeScene}
+          />
+        </div>
+
+        {/* Ô thị trường kính hiển vi ảnh chụp vi sinh vật thật */}
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-900 p-3 text-center md:col-span-4">
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-300">
+            {activityId === "quan-sat-nguyen-sinh-vat"
+              ? `Ảnh mẫu nước ao thật (${pondMag}x)`
+              : `Ảnh tiêu bản sữa chua (${bacteriaMag}x)`}
+          </p>
+          <div className="relative flex h-48 w-48 items-center justify-center overflow-hidden rounded-full border-4 border-slate-700 bg-[#f4f6f3] shadow-inner">
+            <div
+              role="img"
+              aria-label={
+                activityId === "quan-sat-nguyen-sinh-vat"
+                  ? "Ảnh hiển vi trùng giày và trùng roi xanh trong nước ao"
+                  : "Ảnh hiển vi trực khuẩn Lactobacillus và liên cầu khuẩn Streptococcus"
+              }
+              className="h-full w-full bg-cover bg-center bg-no-repeat transition-all duration-200"
+              style={
+                activityId === "quan-sat-nguyen-sinh-vat"
+                  ? {
+                      backgroundImage:
+                        "url('/images/simulations/protists-pond-microscope.jpg')",
+                      transform: `scale(${pondMag === 400 ? 1.25 : 0.82})`,
+                      filter:
+                        !useCottonFibers && isRunning ? "blur(0.9px)" : "none",
+                    }
+                  : {
+                      backgroundImage:
+                        "url('/images/simulations/yogurt-bacteria-microscope.jpg')",
+                      transform: `scale(${
+                        bacteriaMag === 1000
+                          ? 1.42
+                          : bacteriaMag === 400
+                            ? 0.92
+                            : 0.45
+                      })`,
+                      filter: bacteriaStained
+                        ? "none"
+                        : "grayscale(0.95) contrast(0.22) brightness(1.32)",
+                    }
+              }
+            />
+
+            {/* Các sợi bông mảnh vắt ngang thị trường khi đặt bông hãm tốc độ bơi */}
+            {activityId === "quan-sat-nguyen-sinh-vat" && useCottonFibers && (
+              <svg
+                viewBox="0 0 160 160"
+                className="pointer-events-none absolute inset-0 h-full w-full opacity-55"
+              >
+                <path
+                  d="M-10 42 Q 72 68 170 30"
+                  fill="none"
+                  stroke="#cbd5e1"
+                  strokeWidth="3.2"
+                />
+                <path
+                  d="M15 145 Q 85 92 165 118"
+                  fill="none"
+                  stroke="#e2e8f0"
+                  strokeWidth="2.6"
+                />
+              </svg>
+            )}
+
+            <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[10px] font-bold text-white">
+              {activityId === "quan-sat-nguyen-sinh-vat"
+                ? pondMag === 400
+                  ? "— 100 μm"
+                  : "— 250 μm"
+                : bacteriaMag === 1000
+                  ? "— 10 μm (Dầu)"
+                  : bacteriaMag === 400
+                    ? "— 25 μm"
+                    : "— 100 μm"}
+            </div>
+            <div className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_0_28px_rgba(15,23,42,0.55)]" />
+          </div>
+          <p className="mt-2 text-[11px] font-semibold text-emerald-400">
+            {activityId === "quan-sat-nguyen-sinh-vat"
+              ? useCottonFibers
+                ? "✓ Sợi bông giữ mẫu rõ nét"
+                : "Mẫu bơi nhanh trong thị trường"
+              : !bacteriaStained
+                ? "Chưa nhuộm — Rất khó nhận diện"
+                : bacteriaMag === 100
+                  ? "100x quá nhỏ để thấy hình dạng"
+                  : "✓ Thấy rõ trực khuẩn & chuỗi cầu"}
+          </p>
+        </div>
+      </div>
     </SimulationShell>
   );
 }

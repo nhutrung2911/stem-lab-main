@@ -15,6 +15,33 @@ import useClock from "./useClock";
 const VIEW = { target: [0, 1.2, 0], direction: [0.15, 0.6, 1], size: [13, 6] };
 const SPEED = 340; // m/s trong không khí
 
+function createBrickWallTexture(THREE) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillRect(0, 0, 256, 256);
+
+  const brickH = 32;
+  const brickW = 64;
+  for (let row = 0; row < 8; row += 1) {
+    const offset = (row % 2) * (brickW / 2);
+    for (let col = -1; col < 5; col += 1) {
+      const shade = (row * 3 + col) % 3;
+      ctx.fillStyle = ["#991b1b", "#b91c1c", "#7f1d1d"][shade];
+      ctx.fillRect(col * brickW + offset + 2, row * brickH + 2, brickW - 4, brickH - 4);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tex;
+}
+
 function build3D(THREE, kit, amplitude, distance, wall, hard) {
   const root = new THREE.Group();
   const X = (m) => -5.5 + m * 0.35;
@@ -42,8 +69,18 @@ function build3D(THREE, kit, amplitude, distance, wall, hard) {
 
   // Vách phản xạ cứng (tường gạch / tấm kính) HOẶC tấm mút gai tiêu âm phòng thu
   if (hard) {
+    const brickWall = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 2.7, 2.8),
+      new THREE.MeshStandardMaterial({
+        map: createBrickWallTexture(THREE),
+        roughness: 0.78,
+      })
+    );
+    brickWall.position.set(X(wall) + 0.22, 1.36, 0);
+    brickWall.castShadow = true;
+    brickWall.receiveShadow = true;
     root.add(
-      kit.mesh(new THREE.BoxGeometry(0.38, 2.7, 2.8), "#991b1b", [X(wall) + 0.22, 1.36, 0]),
+      brickWall,
       kit.metal(new THREE.BoxGeometry(0.42, 2.76, 0.1), "#475569", [X(wall) + 0.22, 1.36, -1.42], 0.35),
       kit.metal(new THREE.BoxGeometry(0.42, 2.76, 0.1), "#475569", [X(wall) + 0.22, 1.36, 1.42], 0.35)
     );

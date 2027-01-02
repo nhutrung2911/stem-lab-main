@@ -35,6 +35,60 @@ const at = (deg, radius) => [
   0,
 ];
 
+function createProtractorBoardTexture(THREE) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+
+  ctx.clearRect(0, 0, 1024, 512);
+  const cx = 512;
+  const cy = 508;
+  const radOuter = 496;
+
+  // Nền bảng chia độ quang học trắng ngà
+  ctx.fillStyle = "rgba(248, 250, 252, 0.94)";
+  ctx.beginPath();
+  ctx.arc(cx, cy, radOuter, Math.PI, 0, false);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = "#334155";
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  // Vạch chia từng độ từ -90° đến +90° so với pháp tuyến IN (0° ở chính giữa đỉnh)
+  for (let deg = -90; deg <= 90; deg += 2) {
+    const a = -Math.PI / 2 + (deg * Math.PI) / 180;
+    const isMajor = deg % 10 === 0;
+    const isMid = deg % 30 === 0;
+    const r1 = isMajor ? radOuter - 38 : radOuter - 18;
+    ctx.strokeStyle = deg === 0 ? "#0f172a" : isMajor ? "#475569" : "#94a3b8";
+    ctx.lineWidth = deg === 0 ? 5 : isMajor ? 3 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    ctx.lineTo(cx + Math.cos(a) * radOuter, cy + Math.sin(a) * radOuter);
+    ctx.stroke();
+
+    if (isMid && Math.abs(deg) < 90) {
+      const rl = radOuter - 74;
+      ctx.fillStyle = "#1e293b";
+      ctx.font = "bold 30px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        `${Math.abs(deg)}°`,
+        cx + Math.cos(a) * rl,
+        cy + Math.sin(a) * rl
+      );
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function buildReflection(THREE, kit, angle, rough) {
   const { mesh, rod, dashed, arrow, label } = kit;
   const root = new THREE.Group();
@@ -72,34 +126,39 @@ function buildReflection(THREE, kit, angle, rough) {
     kit.metal(new THREE.BoxGeometry(10.8, 0.16, 3.8), "#e2e8f0", [0, -0.08, 0], 0.05),
     kit.metal(new THREE.BoxGeometry(11.1, 0.22, 4.05), "#334155", [0, -0.14, 0], 0.35)
   );
-  const board = mesh(
-    new THREE.CircleGeometry(R, 64, 0, Math.PI),
-    "#f1f5f9",
-    [0, 0, -0.08],
-    0.85
+  const board = new THREE.Mesh(
+    new THREE.PlaneGeometry(R * 2, R),
+    new THREE.MeshStandardMaterial({
+      map: createProtractorBoardTexture(THREE),
+      transparent: true,
+      roughness: 0.45,
+      side: THREE.DoubleSide,
+    })
   );
+  board.position.set(0, R / 2, -0.08);
   root.add(board);
-  for (let d = -90; d <= 90; d += 10) {
-    root.add(rod(at(d, R - 0.22), at(d, R), "#94a3b8", 0.015));
-    if (d !== 0 && d % 30 === 0 && Math.abs(d) < 90) {
-      root.add(label(`${Math.abs(d)}°`, at(d, R + 0.35), "#64748b", 0.4));
-    }
-  }
+
   const source = at(-angle, R);
   const out = at(angle, R);
   root.add(
-    dashed([0, 0, 0], [0, R + 0.2, 0], "#475569"),
-    rod(source, [0, 0, 0], "#dc2626"),
-    arrow(source, [0, 0, 0], "#dc2626"),
-    rod([0, 0, 0], out, "#dc2626"),
-    arrow([0, 0, 0], out, "#dc2626"),
-    label("N", [0, R + 0.5, 0]),
-    label("I", [0, -0.5, 2.1]),
+    dashed([0, 0, 0], [0, R + 0.2, 0], "#0f172a"),
+    rod(source, [0, 0, 0], "#ef4444", 0.036),
+    arrow(source, [0, 0, 0], "#ef4444"),
+    rod([0, 0, 0], out, "#ef4444", 0.036),
+    arrow([0, 0, 0], out, "#ef4444"),
+    label("N (Pháp tuyến)", [0, R + 0.55, 0]),
+    label("I", [0, -0.45, 2.1]),
     label("S", [source[0] - 0.35, source[1] + 0.35, 0]),
     label("R", [out[0] + 0.35, out[1] + 0.35, 0])
   );
-  const lamp = mesh(new THREE.SphereGeometry(0.28, 20, 16), "#1e293b", source);
+  // Đèn chiếu tia laser vỏ kim loại hướng thẳng về điểm tới I
+  const lamp = new THREE.Group();
   lamp.name = "lamp";
+  lamp.position.set(...source);
+  lamp.rotation.z = rad(angle);
+  const laserBody = kit.metal(new THREE.CylinderGeometry(0.18, 0.2, 0.68, 20), "#1e293b", [0, 0.2, 0], 0.25);
+  const laserRing = kit.metal(new THREE.CylinderGeometry(0.19, 0.19, 0.1, 20), "#dc2626", [0, -0.08, 0], 0.2);
+  lamp.add(laserBody, laserRing);
   root.add(lamp);
   if (angle > 0) {
     [
@@ -132,7 +191,10 @@ function buildImage(THREE, kit, distance, screen) {
     kit.metal(new THREE.BoxGeometry(0.18, 0.18, 3.8), "#334155", [0, 0.09, 0], 0.35),
     kit.metal(new THREE.BoxGeometry(0.18, 0.18, 3.8), "#334155", [0, 5.06, 0], 0.35),
     label("Tấm kính / Gương phẳng", [0, 5.5, 0]),
-    mesh(new THREE.SphereGeometry(0.35, 20, 16), "#0284c7", [-7, 4, 0]),
+    // Mô hình con mắt quan sát 3D (củng mạc trắng, mống mắt xanh, đồng tử đen)
+    mesh(new THREE.SphereGeometry(0.36, 24, 20), "#f8fafc", [-7, 4, 0]),
+    mesh(new THREE.SphereGeometry(0.2, 18, 16), "#0284c7", [-6.72, 3.96, 0]),
+    mesh(new THREE.SphereGeometry(0.1, 14, 12), "#0f172a", [-6.6, 3.94, 0]),
     label("Mắt quan sát", [-7, 4.85, 0]),
     label(`d = ${distance} cm`, [-x / 2 - 0.2, 0.15, 2.15]),
     label(`d' = ${distance} cm`, [x / 2 + 0.6, -0.35, 2.15])

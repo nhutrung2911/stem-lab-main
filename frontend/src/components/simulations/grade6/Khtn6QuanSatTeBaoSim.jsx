@@ -704,13 +704,66 @@ export default function Khtn6QuanSatTeBaoSim({ experiment }) {
           />
         )}
 
-        <ThreeStage
-          sceneKey={activityId}
-          height={340}
-          cameraPosition={[0.35, 2.55, 3.2]}
-          cameraTarget={[0.2, 0.35, 0]}
-          onSetup={setupThreeScene}
-        />
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+          <div className="md:col-span-8">
+            <ThreeStage
+              sceneKey={activityId}
+              height={340}
+              cameraPosition={[0.35, 2.55, 3.2]}
+              cameraTarget={[0.2, 0.35, 0]}
+              onSetup={setupThreeScene}
+            />
+          </div>
+
+          {/* Ô thị trường kính hiển vi ảnh chụp tiêu bản thật */}
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-900 p-3 text-center md:col-span-4">
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-300">
+              Ảnh tiêu bản thật ({mag}x)
+            </p>
+            <div className="relative flex h-48 w-48 items-center justify-center overflow-hidden rounded-full border-4 border-slate-700 bg-stone-100 shadow-inner">
+              <div
+                role="img"
+                aria-label={
+                  isPlant
+                    ? "Ảnh chụp hiển vi biểu bì vảy hành tây"
+                    : "Ảnh chụp hiển vi tế bào niêm mạc miệng người"
+                }
+                className="h-full w-full bg-cover bg-center bg-no-repeat transition-all duration-200"
+                style={{
+                  backgroundImage: isPlant
+                    ? "url('/images/simulations/onion-epidermis-microscope.jpg')"
+                    : "url('/images/simulations/cheek-cells-microscope.jpg')",
+                  transform: `scale(${mag === 400 ? 1.52 : 1.0})`,
+                  filter: stained
+                    ? "none"
+                    : "grayscale(0.9) contrast(0.38) brightness(1.25)",
+                }}
+              />
+
+              {/* Bọt khí viền đen khúc xạ khi thả sập lamen góc 0° */}
+              {isPlant && lamenAngle === "0" && (
+                <div className="pointer-events-none absolute inset-0">
+                  <span className="absolute left-7 top-8 h-11 w-11 rounded-full border-[5px] border-slate-900/90 bg-white/75 shadow-md" />
+                  <span className="absolute bottom-9 right-8 h-8 w-8 rounded-full border-[4px] border-slate-900/90 bg-white/75 shadow-md" />
+                  <span className="absolute bottom-7 left-14 h-6 w-6 rounded-full border-[3.5px] border-slate-900/90 bg-white/70 shadow-sm" />
+                </div>
+              )}
+
+              {/* Thước tỉ lệ hiển vi & viền tối quang học */}
+              <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                {mag === 400 ? "— 50 μm" : "— 150 μm"}
+              </div>
+              <div className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_0_28px_rgba(15,23,42,0.55)]" />
+            </div>
+            <p className="mt-2 text-[11px] font-semibold text-emerald-400">
+              {stained
+                ? isPlant
+                  ? "✓ Đã nhuộm iodine — Nhân nổi rõ"
+                  : "✓ Đã nhuộm xanh methylene"
+                : "Chưa nhuộm — Tương phản thấp"}
+            </p>
+          </div>
+        </div>
       </div>
     </SimulationShell>
   );

@@ -21,21 +21,144 @@ const mix = (THREE, from, to, t) =>
     .lerp(new THREE.Color(to), Math.max(0, Math.min(1, t)))
     .getStyle();
 
-function sculptedLeaf(THREE, kit, position, scale = 1, rotY = 0) {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
-  shape.bezierCurveTo(0.45, 0.25, 0.48, 0.85, 0, 1.25);
-  shape.bezierCurveTo(-0.48, 0.85, -0.45, 0.25, 0, 0);
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.03,
-    bevelEnabled: true,
-    bevelThickness: 0.01,
-    bevelSize: 0.01,
-    bevelSegments: 2,
-  });
+function createRealFlowerTexture(THREE, dyeAmount) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 512;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  if (typeof window !== "undefined") {
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, 512, 512);
+      ctx.drawImage(img, 0, 0, 512, 512);
+      const id = ctx.getImageData(0, 0, 512, 512);
+      const d = id.data;
+      const amt = Math.max(0, Math.min(1, dyeAmount));
+      for (let y = 0; y < 512; y += 1) {
+        for (let x = 0; x < 512; x += 1) {
+          const i = (y * 512 + x) * 4;
+          const r = d[i];
+          const g = d[i + 1];
+          const b = d[i + 2];
+          const dist = Math.hypot(x - 256, y - 256);
+          // Vùng ngoài đường tròn cánh hoa và nền trắng thuần -> tách alpha trong suốt
+          if (dist > 236 && Math.min(r, g, b) > 238) {
+            d[i + 3] = 0;
+            continue;
+          }
+          if (dist > 180 && Math.min(r, g, b) > 247 && Math.max(r, g, b) - Math.min(r, g, b) < 6) {
+            d[i + 3] = 0;
+            continue;
+          }
+          // Nhuộm hồng đỏ dọc cánh hoa trắng (tránh phần nhụy vàng ở tâm dist < 72)
+          const isYellowCenter = r > 180 && g > 130 && b < 90 && dist < 85;
+          if (!isYellowCenter && amt > 0.02) {
+            const veinBoost = Math.min(1, amt * (1.15 - (dist / 260) * 0.35));
+            d[i] = Math.round(r * (1 - veinBoost * 0.08) + 225 * veinBoost * 0.08);
+            d[i + 1] = Math.round(g * (1 - veinBoost * 0.62));
+            d[i + 2] = Math.round(b * (1 - veinBoost * 0.48));
+          }
+        }
+      }
+      ctx.putImageData(id, 0, 0);
+      tex.needsUpdate = true;
+    };
+    img.src = "/images/simulations/white-flower-specimen.jpg";
+  }
+  return tex;
+}
+
+function createRealStemSliceTexture(THREE, dyeAmount) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 512;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  if (typeof window !== "undefined") {
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, 512, 512);
+      ctx.drawImage(img, 0, 0, 512, 512);
+      const id = ctx.getImageData(0, 0, 512, 512);
+      const d = id.data;
+      const amt = Math.max(0, Math.min(1, dyeAmount));
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i];
+        const g = d[i + 1];
+        const b = d[i + 2];
+        if (Math.min(r, g, b) > 240 && Math.max(r, g, b) - Math.min(r, g, b) < 12) {
+          d[i + 3] = 0;
+          continue;
+        }
+        // Khi mới cắm (amt nhỏ), bó mạch gỗ chưa đỏ rực mà có màu xanh ngà tự nhiên
+        const redness = r - Math.max(g, b);
+        if (redness > 28 && amt < 0.98) {
+          const keep = amt;
+          const neutral = Math.round(0.35 * r + 0.5 * g + 0.15 * b);
+          d[i] = Math.round(neutral * (1 - keep) + r * keep);
+          d[i + 1] = Math.round((neutral + 18) * (1 - keep) + g * keep);
+          d[i + 2] = Math.round(neutral * (1 - keep) + b * keep);
+        }
+      }
+      ctx.putImageData(id, 0, 0);
+      tex.needsUpdate = true;
+    };
+    img.src = "/images/simulations/stem-xylem-cross-section.jpg";
+  }
+  return tex;
+}
+
+function createRealLeafCutout(THREE, scale = 1, rotY = 0, position = [0, 0, 0]) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 384;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  if (typeof window !== "undefined") {
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, 256, 384);
+      const id = ctx.getImageData(0, 0, 256, 384);
+      const d = id.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (Math.min(d[i], d[i + 1], d[i + 2]) > 236 && d[i + 1] - Math.max(d[i], d[i + 2]) < 12) {
+          d[i + 3] = 0;
+        }
+      }
+      ctx.putImageData(id, 0, 0);
+      tex.needsUpdate = true;
+    };
+    img.src = "/images/simulations/leaf-macro.jpg";
+  }
+
+  const geo = new THREE.PlaneGeometry(0.95 * scale, 1.35 * scale, 12, 12);
   geo.rotateX(-Math.PI / 2);
-  const m = kit.mesh(geo, "#16a34a", position);
-  m.scale.setScalar(scale);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i += 1) {
+    pos.setY(i, Math.abs(pos.getX(i)) * 0.08);
+  }
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(
+    geo,
+    new THREE.MeshStandardMaterial({
+      map: tex,
+      transparent: true,
+      alphaTest: 0.14,
+      roughness: 0.45,
+      side: THREE.DoubleSide,
+    })
+  );
+  m.position.set(...position);
   m.rotation.y = rotY;
   return m;
 }
@@ -63,55 +186,56 @@ function buildStem(THREE, kit, t, cut) {
       "#dc2626",
       0.06
     ),
-    sculptedLeaf(THREE, kit, [-1.62, 2.55, 0], 0.95, 1.35),
-    sculptedLeaf(THREE, kit, [-1.38, 3.05, 0], 0.85, -1.25),
-    // Đài hoa xanh + nhụy vàng
-    kit.mesh(new THREE.ConeGeometry(0.32, 0.35, 16), "#15803d", [-1.5, 3.92, 0]),
-    kit.mesh(new THREE.SphereGeometry(0.28, 20, 16), "#eab308", [-1.5, 4.25, 0])
+    createRealLeafCutout(THREE, 1.05, 1.35, [-2.05, 2.55, 0]),
+    createRealLeafCutout(THREE, 0.95, -1.35, [-0.95, 3.05, 0]),
+    // Đài hoa xanh đỡ đóa hoa cúc trắng thật (uốn khum 3D nhẹ)
+    kit.mesh(new THREE.ConeGeometry(0.36, 0.35, 16), "#15803d", [-1.5, 3.88, 0])
   );
 
-  // 2 tầng 16 cánh hoa cúc trắng nhuộm dần sắc hồng đỏ theo thời gian
-  const petalColor = mix(THREE, "#f8fafc", "#e11d48", (progress - 0.25) / 0.75);
-  for (let layer = 0; layer < 2; layer += 1) {
-    const count = 8;
-    for (let i = 0; i < count; i += 1) {
-      const a = (i * Math.PI * 2) / count + layer * 0.39;
-      const r = layer === 0 ? 0.62 : 0.45;
-      const p = kit.mesh(
-        new THREE.SphereGeometry(0.42, 16, 12),
-        petalColor,
-        [-1.5 + r * Math.cos(a), 4.18 + layer * 0.12, r * Math.sin(a)]
-      );
-      p.scale.set(1.1, 0.22, 0.55);
-      p.rotation.y = -a;
-      p.rotation.z = layer === 0 ? 0.18 : 0.32;
-      root.add(p);
-    }
+  const flowerGeo = new THREE.PlaneGeometry(2.15, 2.15, 20, 20);
+  const fPos = flowerGeo.attributes.position;
+  for (let i = 0; i < fPos.count; i += 1) {
+    const fx = fPos.getX(i);
+    const fy = fPos.getY(i);
+    fPos.setZ(i, (fx * fx + fy * fy) * 0.14);
   }
+  flowerGeo.computeVertexNormals();
+  const flowerMesh = new THREE.Mesh(
+    flowerGeo,
+    new THREE.MeshStandardMaterial({
+      map: createRealFlowerTexture(THREE, (progress - 0.22) / 0.78),
+      transparent: true,
+      alphaTest: 0.12,
+      roughness: 0.48,
+      side: THREE.DoubleSide,
+    })
+  );
+  flowerMesh.position.set(-1.5, 4.25, 0.05);
+  flowerMesh.rotation.x = -0.55;
+  root.add(flowerMesh);
 
-  // Lát cắt ngang thân phóng đại đặt trên đĩa kính soi bó mạch gỗ
+  // Lát cắt ngang thân thật có 12 bó mạch gỗ nhuộm đỏ đặt nghiêng để quan sát
   if (cut) {
     const slice = new THREE.Group();
-    slice.add(
-      kit.mesh(new THREE.CylinderGeometry(1.45, 1.45, 0.26, 44), "#15803d"),
-      kit.mesh(new THREE.CylinderGeometry(1.36, 1.36, 0.28, 44), "#bbf7d0"),
-      kit.mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.29, 32), "#ecfccb")
+    const stemCyl = kit.mesh(new THREE.CylinderGeometry(1.38, 1.38, 0.22, 48), "#15803d");
+    const faceTop = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.05, 3.05),
+      new THREE.MeshStandardMaterial({
+        map: createRealStemSliceTexture(THREE, Math.min(1, progress * 2)),
+        transparent: true,
+        alphaTest: 0.14,
+        roughness: 0.38,
+        side: THREE.DoubleSide,
+      })
     );
-    for (let i = 0; i < 12; i += 1) {
-      const a = (i * Math.PI * 2) / 12;
-      slice.add(
-        kit.mesh(
-          new THREE.CylinderGeometry(0.14, 0.14, 0.32, 16),
-          mix(THREE, "#d6d3d1", "#dc2626", progress * 2),
-          [0.92 * Math.cos(a), 0.01, 0.92 * Math.sin(a)]
-        )
-      );
-    }
+    faceTop.rotation.x = -Math.PI / 2;
+    faceTop.position.y = 0.115;
+    slice.add(stemCyl, faceTop);
     slice.position.set(2.55, 2.25, 0);
-    slice.rotation.x = 1.05;
+    slice.rotation.x = 1.08;
     root.add(
       slice,
-      kit.label("Lát cắt ngang: 12 bó mạch gỗ nhuộm đỏ", [2.55, 4.15, 0], "#b91c1c", 0.45)
+      kit.label("Lát cắt ngang thật: bó mạch gỗ nhuộm đỏ", [2.55, 4.15, 0], "#b91c1c", 0.45)
     );
   }
   return root;
@@ -127,13 +251,13 @@ function buildLeafTest(THREE, kit, t) {
     ["Mặt dưới lá", -1.8, LOWER_MIN],
   ].forEach(([name, x, need]) => {
     root.add(
-      sculptedLeaf(THREE, kit, [x, 0.15, -1.15], 1.85, 0),
+      createRealLeafCutout(THREE, 1.75, 0, [x, 0.16, 0]),
       kit.mesh(
         new THREE.BoxGeometry(0.85, 0.04, 0.58),
         mix(THREE, "#2563eb", "#f472b6", t / need),
-        [x, 0.24, 0]
+        [x, 0.26, 0]
       ),
-      kit.glass(new THREE.BoxGeometry(1.18, 0.05, 0.86), "#e0f2fe", [x, 0.29, 0], 0.42),
+      kit.glass(new THREE.BoxGeometry(1.18, 0.05, 0.86), "#e0f2fe", [x, 0.31, 0], 0.42),
       kit.label(name, [x, 1.35, 0], "#334155", 0.45)
     );
   });
@@ -162,11 +286,11 @@ function buildLeafTest(THREE, kit, t) {
     );
     if (leaves) {
       [
-        [-0.08, 2.25, 1.2],
-        [0.08, 2.75, -1.2],
-        [-0.05, 3.25, 0.5],
+        [-0.45, 2.25, 1.2],
+        [0.45, 2.75, -1.2],
+        [-0.35, 3.25, 0.5],
       ].forEach(([dx, y, rot]) =>
-        root.add(sculptedLeaf(THREE, kit, [x + dx, y, 0], 0.85, rot))
+        root.add(createRealLeafCutout(THREE, 0.78, rot, [x + dx, y, 0]))
       );
       // Các giọt nước ngưng tụ lấp lánh bên trong túi nylon
       for (let i = 0; i < Math.round((t / 30) * 65); i += 1) {
@@ -339,11 +463,91 @@ export default function Khtn7VanChuyenNuocSim({ experiment, backHref }) {
         </div>
       }
     >
-      <Scene3D
-        build={build}
-        view={VIEW}
-        label="Mô hình 3D vận chuyển và thoát hơi nước"
-      />
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+        <div className="md:col-span-8">
+          <Scene3D
+            build={build}
+            view={VIEW}
+            label="Mô hình 3D vận chuyển và thoát hơi nước"
+          />
+        </div>
+
+        {/* Khung kính lúp quan sát mẫu thực vật thật */}
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-900 p-3 text-center md:col-span-4">
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-300">
+            {isStem
+              ? cut
+                ? "Soi kính lúp: Lát cắt thân"
+                : "Cận cảnh: Cánh hoa cúc thật"
+              : "Cận cảnh: Giấy CoCl₂ mặt dưới lá"}
+          </p>
+          <div className="relative flex h-48 w-48 items-center justify-center overflow-hidden rounded-full border-4 border-slate-700 bg-white shadow-inner">
+            <div
+              role="img"
+              aria-label="Ảnh mẫu thực vật qua kính lúp"
+              className="h-full w-full bg-contain bg-center bg-no-repeat transition-all duration-300"
+              style={
+                isStem
+                  ? cut
+                    ? {
+                        backgroundImage:
+                          "url('/images/simulations/stem-xylem-cross-section.jpg')",
+                        transform: "scale(1.12)",
+                        filter:
+                          time < 0.8 ? "saturate(0.35) brightness(1.05)" : "none",
+                      }
+                    : {
+                        backgroundImage:
+                          "url('/images/simulations/white-flower-specimen.jpg')",
+                        transform: "scale(1.08)",
+                      }
+                  : {
+                      backgroundImage:
+                        "url('/images/simulations/leaf-macro.jpg')",
+                      transform: "scale(1.45)",
+                    }
+              }
+            />
+            {/* Lớp nhuộm màu hồng nhẹ trên cánh hoa trắng theo thời gian */}
+            {isStem && !cut && time > 1.2 && (
+              <div
+                className="pointer-events-none absolute inset-0 mix-blend-multiply transition-opacity duration-300"
+                style={{
+                  background:
+                    "radial-gradient(circle, rgba(255,255,255,0) 24%, rgba(244,63,94,0.55) 82%)",
+                  opacity: Math.min(1, (time - 1.2) / 4.8),
+                }}
+              />
+            )}
+            {/* Băng giấy CoCl2 đổi màu xanh -> hồng trên phiến lá thật */}
+            {!isStem && (
+              <div
+                className="pointer-events-none absolute h-12 w-24 rounded-md border-2 border-white/80 shadow-md transition-colors duration-300"
+                style={{
+                  backgroundColor:
+                    time >= LOWER_MIN
+                      ? "#f472b6"
+                      : time > 0
+                        ? "#a855f7"
+                        : "#2563eb",
+                }}
+              />
+            )}
+            <div className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_0_26px_rgba(15,23,42,0.45)]" />
+          </div>
+          <p className="mt-2 text-[11px] font-semibold text-emerald-400">
+            {isStem
+              ? cut
+                ? "✓ 12 bó mạch gỗ nhuộm đỏ xếp vòng"
+                : time >= 3
+                  ? "✓ Nước màu đã dẫn lên cánh hoa"
+                  : "Bấm Chạy mô phỏng để dẫn nước màu"
+              : time >= LOWER_MIN
+                ? "✓ Giấy CoCl₂ đã chuyển sang hồng"
+                : "Giấy CoCl₂ khô có màu xanh lam"}
+          </p>
+        </div>
+      </div>
     </SimulationShell>
   );
 }

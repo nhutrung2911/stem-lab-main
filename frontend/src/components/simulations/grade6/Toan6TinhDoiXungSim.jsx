@@ -44,6 +44,42 @@ function makeRegularPolygon(sides, radius, startDeg = 0) {
 // Tọa độ chuẩn hóa trong hệ 3D mặt bàn (bán kính ~ 1.35 đơn vị)
 const SHAPES = [
   {
+    id: "butterfly",
+    name: "🦋 Bướm tự nhiên",
+    imageUrl: "/images/simulations/butterfly-symmetry.jpg",
+    uvBounds: [1.38, 1.08],
+    vertices: [
+      [-1.38, -1.08],
+      [1.38, -1.08],
+      [1.38, 1.08],
+      [-1.38, 1.08],
+    ],
+    axes: [90],
+    infiniteAxes: false,
+    axesLabel: "1 trục đối xứng",
+    hasCenter: false,
+    groupLabel: "Đối xứng trục trong tự nhiên (không có tâm ĐX)",
+    note: "Đôi cánh bướm trong tự nhiên có 1 trục đối xứng dọc theo thân (90°): khi gấp đôi 3D theo trục 90°, hoa văn hai cánh chồng khít lên nhau; nhưng khi quay 180° quanh tâm O thì đầu bướm quay ngược xuống dưới nên không có tâm đối xứng.",
+  },
+  {
+    id: "real-leaf",
+    name: "🍃 Chiếc lá tự nhiên",
+    imageUrl: "/images/simulations/leaf-macro.jpg",
+    uvBounds: [1.08, 1.36],
+    vertices: [
+      [-1.08, -1.36],
+      [1.08, -1.36],
+      [1.08, 1.36],
+      [-1.08, 1.36],
+    ],
+    axes: [90],
+    infiniteAxes: false,
+    axesLabel: "1 trục ĐX (gân chính)",
+    hasCenter: false,
+    groupLabel: "Đối xứng trục gần đúng trong tự nhiên",
+    note: "Phiến lá cây tự nhiên có trục đối xứng gần đúng đi dọc theo gân lá chính (90°). Khi quay 180° quanh O, ngọn lá và cuống lá đổi chỗ cho nhau nên chiếc lá không có tâm đối xứng.",
+  },
+  {
     id: "square",
     name: "Hình vuông",
     vertices: [
@@ -197,12 +233,48 @@ function clipPolygonHalfPlane(vertices, ux, uz, keepPositiveSide) {
   return out;
 }
 
-function buildFlatExtrudeOnXZ(THREE, pts2D, thickness = 0.032) {
+function createNatureCutoutTexture(THREE, url) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 512;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  if (typeof window !== "undefined") {
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, 512, 512);
+      ctx.drawImage(img, 0, 0, 512, 512);
+      const imgData = ctx.getImageData(0, 0, 512, 512);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i];
+        const g = d[i + 1];
+        const b = d[i + 2];
+        const minC = Math.min(r, g, b);
+        const maxDiff = Math.max(r, g, b) - minC;
+        if (minC > 240 && maxDiff < 14) {
+          d[i + 3] = 0;
+        } else if (minC > 220 && maxDiff < 18) {
+          d[i + 3] = Math.round(((240 - minC) / 20) * 255);
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+      tex.needsUpdate = true;
+    };
+    img.src = url;
+  }
+  return tex;
+}
+
+function buildFlatExtrudeOnXZ(THREE, pts2D, thickness = 0.032, uvBounds = null) {
   if (!pts2D || pts2D.length < 3) {
     return new THREE.BufferGeometry();
   }
   const shape = new THREE.Shape();
-  // Lưu ý: rotateX(Math.PI / 2) biến (x, y_shape, z_shape) -> (x, -z_shape, y_shape)
   shape.moveTo(pts2D[0][0], pts2D[0][1]);
   for (let i = 1; i < pts2D.length; i += 1) {
     shape.lineTo(pts2D[i][0], pts2D[i][1]);
@@ -215,12 +287,24 @@ function buildFlatExtrudeOnXZ(THREE, pts2D, thickness = 0.032) {
   });
   geo.rotateX(Math.PI / 2);
   geo.translate(0, thickness, 0);
+
+  if (uvBounds) {
+    const [rx, rz] = uvBounds;
+    const pos = geo.attributes.position;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i += 1) {
+      const vx = pos.getX(i);
+      const vz = pos.getZ(i);
+      uv.setXY(i, (vx + rx) / (2 * rx), 1 - (vz + rz) / (2 * rz));
+    }
+    uv.needsUpdate = true;
+  }
   return geo;
 }
 
 export default function Toan6TinhDoiXungSim({ experiment }) {
   const [activityId, setActivityId] = useState("truc-doi-xung");
-  const [shapeId, setShapeId] = useState("rectangle");
+  const [shapeId, setShapeId] = useState("butterfly");
   const [axisAngle, setAxisAngle] = useState(90);
   const [foldPercent, setFoldPercent] = useState(100);
   const [rotationDeg, setRotationDeg] = useState(180);
@@ -290,13 +374,24 @@ export default function Toan6TinhDoiXungSim({ experiment }) {
     ghostOutline.position.y = 0.068;
     scene.add(ghostOutline);
 
+    const texCache = {};
+    const getShapeTex = (url) => {
+      if (!url) return null;
+      if (!texCache[url]) {
+        texCache[url] = createNatureCutoutTexture(THREE, url);
+      }
+      return texCache[url];
+    };
+
     if (mode === "truc-doi-xung") {
       const fixedMat = new THREE.MeshStandardMaterial({
         color: "#7c3aed",
         roughness: 0.4,
         metalness: 0.08,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.88,
+        alphaTest: 0.12,
+        side: THREE.DoubleSide,
       });
       const fixedMesh = new THREE.Mesh(new THREE.BufferGeometry(), fixedMat);
       fixedMesh.position.y = 0.064;
@@ -309,7 +404,9 @@ export default function Toan6TinhDoiXungSim({ experiment }) {
         roughness: 0.35,
         metalness: 0.1,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.92,
+        alphaTest: 0.12,
+        side: THREE.DoubleSide,
       });
       const flapPivot = new THREE.Group();
       flapPivot.position.y = 0.098;
@@ -382,17 +479,33 @@ export default function Toan6TinhDoiXungSim({ experiment }) {
             );
 
             fixedMesh.geometry.dispose();
-            fixedMesh.geometry = buildFlatExtrudeOnXZ(THREE, fixedPts, 0.032);
+            fixedMesh.geometry = buildFlatExtrudeOnXZ(
+              THREE,
+              fixedPts,
+              0.032,
+              curShape.uvBounds
+            );
 
             flapMesh.geometry.dispose();
-            flapMesh.geometry = buildFlatExtrudeOnXZ(THREE, movingPts, 0.032);
+            flapMesh.geometry = buildFlatExtrudeOnXZ(
+              THREE,
+              movingPts,
+              0.032,
+              curShape.uvBounds
+            );
+
+            const tex = getShapeTex(curShape.imageUrl);
+            fixedMat.map = tex;
+            flapMat.map = tex;
+            fixedMat.color.set(tex ? "#ffffff" : "#7c3aed");
+            fixedMat.needsUpdate = true;
+            flapMat.needsUpdate = true;
           }
 
           // Nội suy mượt góc gập giấy 3D từ 0° -> 180° quanh vector trục (ux, 0, uz)
           animFold += (targetFold - animFold) * Math.min(1, dt * 10);
           if (Math.abs(targetFold - animFold) < 0.15) animFold = targetFold;
 
-          // Theo quy tắc bàn tay phải (axisVec x p)_y >= 0 nên góc quay dương +pi giúp tờ giấy gập VÒNG LÊN TRÊN (y > 0)
           axisVec.set(ux, 0, uz).normalize();
           const foldRad = (animFold / 100) * Math.PI;
           axisQuat.setFromAxisAngle(axisVec, foldRad);
@@ -401,7 +514,13 @@ export default function Toan6TinhDoiXungSim({ experiment }) {
           axisRod.rotation.set(0, -rad, Math.PI / 2);
           axisRodMat.color.set(valid ? "#059669" : "#e11d48");
 
-          if (animFold > 96) {
+          if (curShape.imageUrl) {
+            if (animFold > 96) {
+              flapMat.color.set(valid ? "#d1fae5" : "#fecdd3");
+            } else {
+              flapMat.color.set("#ffffff");
+            }
+          } else if (animFold > 96) {
             flapMat.color.set(valid ? "#10b981" : "#f43f5e");
           } else {
             flapMat.color.set("#0ea5e9");
@@ -418,14 +537,17 @@ export default function Toan6TinhDoiXungSim({ experiment }) {
     }
 
     // ===== MODE 2: QUAY 180° QUANH CHỐT TÂM O TRÊN BÀN 3D =====
+    const baseGhostMat = new THREE.MeshStandardMaterial({
+      color: "#cbd5e1",
+      transparent: true,
+      opacity: 0.42,
+      alphaTest: 0.12,
+      roughness: 0.7,
+      side: THREE.DoubleSide,
+    });
     const baseGhostMesh = new THREE.Mesh(
       new THREE.BufferGeometry(),
-      new THREE.MeshStandardMaterial({
-        color: "#cbd5e1",
-        transparent: true,
-        opacity: 0.48,
-        roughness: 0.7,
-      })
+      baseGhostMat
     );
     baseGhostMesh.position.y = 0.062;
     scene.add(baseGhostMesh);
@@ -435,8 +557,10 @@ export default function Toan6TinhDoiXungSim({ experiment }) {
     const rotMat = new THREE.MeshStandardMaterial({
       color: "#7c3aed",
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.92,
+      alphaTest: 0.12,
       roughness: 0.35,
+      side: THREE.DoubleSide,
     });
     const rotMesh = new THREE.Mesh(new THREE.BufferGeometry(), rotMat);
     rotMesh.castShadow = true;
@@ -489,15 +613,24 @@ export default function Toan6TinhDoiXungSim({ experiment }) {
           baseGhostMesh.geometry = buildFlatExtrudeOnXZ(
             THREE,
             curShape.vertices,
-            0.025
+            0.025,
+            curShape.uvBounds
           );
 
           rotMesh.geometry.dispose();
           rotMesh.geometry = buildFlatExtrudeOnXZ(
             THREE,
             curShape.vertices,
-            0.035
+            0.035,
+            curShape.uvBounds
           );
+
+          const tex = getShapeTex(curShape.imageUrl);
+          baseGhostMat.map = tex;
+          baseGhostMat.color.set(tex ? "#94a3b8" : "#cbd5e1");
+          baseGhostMat.needsUpdate = true;
+          rotMat.map = tex;
+          rotMat.needsUpdate = true;
 
           const [ax, az] = curShape.vertices[0];
           aOrigMarker.position.set(ax, 0.09, az);
@@ -511,7 +644,13 @@ export default function Toan6TinhDoiXungSim({ experiment }) {
 
         rotGroup.rotation.y = -(animDeg * Math.PI) / 180;
 
-        if (Math.abs(animDeg - 180) < 2) {
+        if (curShape.imageUrl) {
+          if (Math.abs(animDeg - 180) < 2) {
+            rotMat.color.set(curShape.hasCenter ? "#bbf7d0" : "#fecdd3");
+          } else {
+            rotMat.color.set("#ffffff");
+          }
+        } else if (Math.abs(animDeg - 180) < 2) {
           rotMat.color.set(curShape.hasCenter ? "#10b981" : "#f43f5e");
         } else {
           rotMat.color.set("#7c3aed");
@@ -529,7 +668,7 @@ export default function Toan6TinhDoiXungSim({ experiment }) {
   };
 
   const handleReset = () => {
-    setShapeId("rectangle");
+    setShapeId("butterfly");
     setAxisAngle(90);
     setFoldPercent(100);
     setRotationDeg(180);
@@ -576,7 +715,7 @@ export default function Toan6TinhDoiXungSim({ experiment }) {
     <div className="space-y-4">
       <div>
         <p className="mb-1.5 text-xs font-bold text-slate-700">
-          Bộ 8 mẫu hình phẳng trên bàn 3D
+          Mẫu tự nhiên thực tế & hình phẳng trên bàn 3D
         </p>
         <div className="grid grid-cols-2 gap-1.5">
           {SHAPES.map((item) => {

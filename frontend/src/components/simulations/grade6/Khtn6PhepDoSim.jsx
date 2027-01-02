@@ -253,28 +253,123 @@ export default function Khtn6PhepDoSim({ experiment }) {
       rulerBody.receiveShadow = true;
       scene.add(rulerBody);
 
-      // Vật mẫu 3D đặt song song mép thước (đầu trái tại x = -2.0)
+      // 4 Vật mẫu 3D thực tế đặt song song mép thước (đầu trái tại x = -2.0, chuẩn hóa chiều dài = 1 đơn vị theo trục X từ 0..1)
       const objGroup = new THREE.Group();
-      const objMat = new THREE.MeshStandardMaterial({
-        color: "#f59e0b",
-        roughness: 0.45,
-        metalness: 0.15,
-      });
-      const objBody = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.14, 1, 20),
-        objMat
-      );
-      objBody.rotation.z = Math.PI / 2;
-      objBody.castShadow = true;
-      objGroup.add(objBody);
-
-      const tipCone = new THREE.Mesh(
-        new THREE.ConeGeometry(0.14, 0.28, 20),
-        new THREE.MeshStandardMaterial({ color: "#334155", roughness: 0.4 })
-      );
-      tipCone.rotation.z = -Math.PI / 2;
-      objGroup.add(tipCone);
       scene.add(objGroup);
+
+      // 1) Bút chì gỗ 6 cạnh có tẩy hồng, khâu nhôm, đầu gỗ gọt và ngòi chì đen
+      const pencilUnit = new THREE.Group();
+      const eraser = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.08, 18),
+        new THREE.MeshStandardMaterial({ color: "#f472b6", roughness: 0.7 })
+      );
+      eraser.rotation.z = Math.PI / 2;
+      eraser.position.x = 0.04;
+      const ferrule = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.114, 0.114, 0.06, 18),
+        new THREE.MeshStandardMaterial({ color: "#cbd5e1", metalness: 0.9, roughness: 0.18 })
+      );
+      ferrule.rotation.z = Math.PI / 2;
+      ferrule.position.x = 0.11;
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.112, 0.112, 0.72, 6),
+        new THREE.MeshStandardMaterial({ color: "#f59e0b", roughness: 0.35 })
+      );
+      shaft.rotation.z = Math.PI / 2;
+      shaft.position.x = 0.5;
+      const woodCone = new THREE.Mesh(
+        new THREE.ConeGeometry(0.112, 0.1, 18),
+        new THREE.MeshStandardMaterial({ color: "#fde68a", roughness: 0.6 })
+      );
+      woodCone.rotation.z = -Math.PI / 2;
+      woodCone.position.x = 0.91;
+      const graphite = new THREE.Mesh(
+        new THREE.ConeGeometry(0.042, 0.045, 14),
+        new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.3 })
+      );
+      graphite.rotation.z = -Math.PI / 2;
+      graphite.position.x = 0.978;
+      pencilUnit.add(eraser, ferrule, shaft, woodCone, graphite);
+      objGroup.add(pencilUnit);
+
+      // 2) Thanh nam châm sơn 2 cực Đỏ (N) – Xanh (S)
+      const magnetUnit = new THREE.Group();
+      const magS = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.22, 0.34),
+        new THREE.MeshStandardMaterial({ color: "#2563eb", roughness: 0.32, metalness: 0.25 })
+      );
+      magS.position.x = 0.25;
+      const magN = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.22, 0.34),
+        new THREE.MeshStandardMaterial({ color: "#dc2626", roughness: 0.32, metalness: 0.25 })
+      );
+      magN.position.x = 0.75;
+      magnetUnit.add(magS, magN);
+      objGroup.add(magnetUnit);
+
+      // 3) Pin tiểu AA vỏ kim loại bóng + đầu cực dương nhô ra
+      const batteryUnit = new THREE.Group();
+      const batBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.145, 0.145, 0.84, 24),
+        new THREE.MeshPhysicalMaterial({ color: "#16a34a", metalness: 0.45, roughness: 0.2, clearcoat: 0.9 })
+      );
+      batBody.rotation.z = Math.PI / 2;
+      batBody.position.x = 0.43;
+      const batGoldBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.147, 0.147, 0.12, 24),
+        new THREE.MeshStandardMaterial({ color: "#eab308", metalness: 0.8, roughness: 0.2 })
+      );
+      batGoldBand.rotation.z = Math.PI / 2;
+      batGoldBand.position.x = 0.88;
+      const batPip = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.06, 0.06, 18),
+        new THREE.MeshStandardMaterial({ color: "#e2e8f0", metalness: 0.92, roughness: 0.15 })
+      );
+      batPip.rotation.z = Math.PI / 2;
+      batPip.position.x = 0.97;
+      batteryUnit.add(batBody, batGoldBand, batPip);
+      objGroup.add(batteryUnit);
+
+      // 4) Chiếc lá cây thật tách nền từ ảnh macro (/images/simulations/leaf-macro.jpg)
+      const leafUnit = new THREE.Group();
+      const leafTexCanvas = document.createElement("canvas");
+      leafTexCanvas.width = 256;
+      leafTexCanvas.height = 512;
+      const leafTex = new THREE.CanvasTexture(leafTexCanvas);
+      leafTex.colorSpace = THREE.SRGBColorSpace;
+      if (typeof window !== "undefined") {
+        const img = new window.Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          const lCtx = leafTexCanvas.getContext("2d");
+          lCtx.drawImage(img, 0, 0, 256, 512);
+          const id = lCtx.getImageData(0, 0, 256, 512);
+          const px = id.data;
+          for (let i = 0; i < px.length; i += 4) {
+            if (Math.min(px[i], px[i + 1], px[i + 2]) > 236 && px[i + 1] - Math.max(px[i], px[i + 2]) < 12) {
+              px[i + 3] = 0;
+            }
+          }
+          lCtx.putImageData(id, 0, 0);
+          leafTex.needsUpdate = true;
+        };
+        img.src = "/images/simulations/leaf-macro.jpg";
+      }
+      const leafPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.68, 1.0, 12, 12),
+        new THREE.MeshStandardMaterial({
+          map: leafTex,
+          transparent: true,
+          alphaTest: 0.14,
+          roughness: 0.45,
+          side: THREE.DoubleSide,
+        })
+      );
+      leafPlane.rotation.x = -Math.PI / 2;
+      leafPlane.rotation.z = -Math.PI / 2;
+      leafPlane.position.set(0.5, -0.04, 0);
+      leafUnit.add(leafPlane);
+      objGroup.add(leafUnit);
 
       // Tia ngắm từ mắt xuống đầu phải vật (hiển thị sai số thị sai 3D)
       const eyeSphere = new THREE.Mesh(
@@ -311,14 +406,13 @@ export default function Khtn6PhepDoSim({ experiment }) {
           rulerBody.position.x = offsetCm * cmToW;
 
           const lenW = sample.trueCm * cmToW;
-          objMat.color.set(sample.color);
-          const isPencil = sample.id === "pencil";
-          tipCone.visible = isPencil;
+          objGroup.position.set(-2.0, 0.16, -0.25);
+          objGroup.scale.set(lenW, 1, 1);
 
-          const bodyLen = isPencil ? Math.max(0.2, lenW - 0.28) : lenW;
-          objBody.scale.set(1, bodyLen, 1);
-          objBody.position.set(-2.0 + bodyLen / 2, 0.16, -0.22);
-          tipCone.position.set(-2.0 + bodyLen + 0.14, 0.16, -0.22);
+          pencilUnit.visible = sample.id === "pencil";
+          magnetUnit.visible = sample.id === "magnet";
+          batteryUnit.visible = sample.id === "battery";
+          leafUnit.visible = sample.id === "leaf";
 
           const rightTipX = -2.0 + lenW;
           const eyeShiftX = eye === "left" ? -0.65 : eye === "right" ? 0.65 : 0;
@@ -398,18 +492,90 @@ export default function Khtn6PhepDoSim({ experiment }) {
       tray.position.set(0, 0.6, -0.05);
       scene.add(tray);
 
-      // Vật mẫu 3D đặt trên đĩa cân
-      const sampleMat = new THREE.MeshStandardMaterial({
-        color: "#dc2626",
-        roughness: 0.35,
-        metalness: 0.25,
-      });
-      const sampleMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.36, 28, 28),
-        sampleMat
+      // 4 Vật mẫu thực tế đặt trên đĩa cân điện tử
+      const sampleGroup = new THREE.Group();
+      scene.add(sampleGroup);
+
+      // 1) Quả táo tươi 3D bóng (LatheGeometry lõm 2 đầu + cuống gỗ + lá xanh)
+      const appleGroup = new THREE.Group();
+      const applePts = [];
+      for (let i = 0; i <= 20; i += 1) {
+        const t = (i / 20) * Math.PI;
+        const r = Math.sin(t) * (0.36 + 0.08 * Math.sin(t * 0.85));
+        const y = -Math.cos(t) * 0.31 - (i > 16 ? 0.04 : 0);
+        applePts.push(new THREE.Vector2(Math.max(0.001, r), y));
+      }
+      const appleBody = new THREE.Mesh(
+        new THREE.LatheGeometry(applePts, 32),
+        new THREE.MeshPhysicalMaterial({ color: "#dc2626", roughness: 0.18, clearcoat: 0.9, clearcoatRoughness: 0.1 })
       );
-      sampleMesh.castShadow = true;
-      scene.add(sampleMesh);
+      appleBody.castShadow = true;
+      const appleStem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.022, 0.03, 0.18, 10),
+        new THREE.MeshStandardMaterial({ color: "#78350f", roughness: 0.8 })
+      );
+      appleStem.position.set(0.02, 0.3, 0);
+      appleStem.rotation.z = -0.25;
+      const appleLeaf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.09, 12, 10),
+        new THREE.MeshStandardMaterial({ color: "#16a34a", roughness: 0.45 })
+      );
+      appleLeaf.scale.set(1.4, 0.25, 0.7);
+      appleLeaf.position.set(0.12, 0.33, 0);
+      appleLeaf.rotation.z = 0.35;
+      appleGroup.add(appleBody, appleStem, appleLeaf);
+      sampleGroup.add(appleGroup);
+
+      // 2) Quả cân chuẩn 100 g bằng đồng/thép tiện có núm cầm
+      const weightPts = [
+        new THREE.Vector2(0, -0.32),
+        new THREE.Vector2(0.28, -0.32),
+        new THREE.Vector2(0.28, 0.14),
+        new THREE.Vector2(0.12, 0.18),
+        new THREE.Vector2(0.12, 0.26),
+        new THREE.Vector2(0.18, 0.32),
+        new THREE.Vector2(0.18, 0.38),
+        new THREE.Vector2(0, 0.4),
+      ];
+      const weightMesh = new THREE.Mesh(
+        new THREE.LatheGeometry(weightPts, 32),
+        new THREE.MeshStandardMaterial({ color: "#d97706", metalness: 0.88, roughness: 0.18 })
+      );
+      weightMesh.castShadow = true;
+      sampleGroup.add(weightMesh);
+
+      // 3) Túi muối ăn tinh thể trắng bọc túi nylon trong suốt
+      const saltGroup = new THREE.Group();
+      const saltCore = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 20, 16),
+        new THREE.MeshStandardMaterial({ color: "#f8fafc", roughness: 0.75 })
+      );
+      saltCore.scale.set(1.2, 0.62, 0.95);
+      const saltBag = new THREE.Mesh(
+        new THREE.SphereGeometry(0.35, 20, 16),
+        new THREE.MeshPhysicalMaterial({ color: "#bae6fd", transparent: true, opacity: 0.36, roughness: 0.08, clearcoat: 1.0 })
+      );
+      saltBag.scale.set(1.26, 0.68, 1.02);
+      saltGroup.add(saltCore, saltBag);
+      sampleGroup.add(saltGroup);
+
+      // 4) Viên đá cuội tự nhiên góc cạnh bất đối xứng
+      const rockGeo = new THREE.DodecahedronGeometry(0.38, 1);
+      const rPos = rockGeo.attributes.position;
+      for (let i = 0; i < rPos.count; i += 1) {
+        const vx = rPos.getX(i);
+        const vy = rPos.getY(i);
+        const vz = rPos.getZ(i);
+        const n = 1 + 0.12 * Math.sin(vx * 7 + vz * 5);
+        rPos.setXYZ(i, vx * 1.15 * n, vy * 0.76 * n, vz * 0.95 * n);
+      }
+      rockGeo.computeVertexNormals();
+      const rockMesh = new THREE.Mesh(
+        rockGeo,
+        new THREE.MeshStandardMaterial({ color: "#78716c", roughness: 0.88, metalness: 0.06 })
+      );
+      rockMesh.castShadow = true;
+      sampleGroup.add(rockMesh);
 
       const sampleLabel = createLabelSprite("Quả táo tươi", {
         bg: "rgba(15, 23, 42, 0.86)",
@@ -430,19 +596,14 @@ export default function Khtn6PhepDoSim({ experiment }) {
             massUnit: unit,
           } = liveRef.current;
 
-          sampleMat.color.set(s.color);
-          sampleMat.metalness = s.id === "w100" ? 0.82 : 0.12;
-          const sc = 0.78 + (s.massG / 200) * 0.42;
-          sampleMesh.scale.set(
-            sc,
-            s.id === "w100" ? sc * 1.15 : sc * 0.9,
-            sc
-          );
+          appleGroup.visible = s.id === "apple";
+          weightMesh.visible = s.id === "w100";
+          saltGroup.visible = s.id === "salt";
+          rockMesh.visible = s.id === "rock";
 
-          const targetY = placed ? 0.54 + 0.32 * sc : 1.75;
+          const targetY = placed ? 0.86 : 1.78;
           animY += (targetY - animY) * Math.min(1, dt * 10);
-          sampleMesh.position.set(0, animY, -0.05);
-          sampleMesh.visible = true;
+          sampleGroup.position.set(0, animY, -0.05);
 
           sampleLabel.position.set(0, animY + 0.52, -0.05);
           updateLabelSprite(
