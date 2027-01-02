@@ -46,7 +46,7 @@ export const MOCK_ACCOUNTS = [
   {
     id: "mock-student-01",
     label: "Học sinh",
-    fullname: "Phạm Gia Bảo",
+    fullname: "Nguyễn Như Trung",
     username: "hocsinh",
     email: "hocsinh@stemlab.edu.vn",
     password: "29112006",
